@@ -2,11 +2,17 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { createHash } = require("node:crypto");
+const { createHash, pbkdf2Sync } = require("node:crypto");
 const { startServer, connect, ack, nextEvent, namedClient } = require("./harness");
 
 const sha256hex = s => createHash("sha256").update(s).digest("hex");
-const OPENROOMHASH = sha256hex("");
+/* task 25 / A-1: the open-room hash is PBKDF2("", fixed salt "0"x32) — the
+   same constant server.js hardcodes (provenance cross-check lives in
+   security.test.js). Direct-emit joins below carry it like any opaque hash. */
+const OPENROOMSALT = "0".repeat(32);
+const OPENROOMHASH = pbkdf2Sync("", Buffer.from(OPENROOMSALT, "hex"), 50000, 32, "sha256").toString("hex");
+/* task 25 / A-4: messageid present ⇒ 64 lowercase hex */
+const mid = s => sha256hex("mid-" + s);
 
 let server;
 
@@ -112,7 +118,7 @@ test("direct messages are delivered to sender and recipient", async () => {
     const bobGets = waitForMessage(bob, m => m.sender === "dm-alice" && m.recipient === "dm-bob");
     const aliceGets = waitForMessage(alice, m => m.sender === "dm-alice" && m.recipient === "dm-bob");
 
-    alice.emit("message", { type: 1, recipient: "dm-bob", message: "encrypted-hello", messageid: "m1" });
+    alice.emit("message", { type: 1, recipient: "dm-bob", message: "encrypted-hello", messageid: mid("m1") });
 
     assert.strictEqual((await bobGets).message, "encrypted-hello");
     assert.strictEqual((await aliceGets).message, "encrypted-hello");
@@ -247,7 +253,7 @@ test("leave room: notification, then history gone when empty", async () => {
 test("overlong message rejected at the server cap", async () => {
     const alice = await namedClient(server, "big-alice");
     const rejected = waitForMessage(alice, m => m.type === 4 && /32836/.test(m.message));
-    alice.emit("message", { type: 1, recipient: "big-alice", message: "x".repeat(32837), messageid: "big1" });
+    alice.emit("message", { type: 1, recipient: "big-alice", message: "x".repeat(32837), messageid: mid("big1") });
     assert.ok(await rejected);
     alice.close();
 });
@@ -257,9 +263,9 @@ test("receipt relayed back to original sender", async () => {
     const bob = await namedClient(server, "rc-bob");
 
     const aliceGetsReceipt = nextEvent(alice, "receipt");
-    bob.emit("receipt", { messageid: "m9", sender: "rc-alice", recipient: "rc-bob" });
+    bob.emit("receipt", { messageid: mid("m9"), sender: "rc-alice", recipient: "rc-bob" });
     const receipt = await aliceGetsReceipt;
-    assert.strictEqual(receipt.messageid, "m9");
+    assert.strictEqual(receipt.messageid, mid("m9"));
 
     alice.close();
     bob.close();
@@ -291,7 +297,7 @@ test("message flood: burst of 13 -> 10 delivered, overflow rate-limited", async 
     alice.on("message", m => { if(/sending too fast/.test(m.message)) limited++; });
 
     for(let i = 0; i < 13; i++) {
-        alice.emit("message", { type: 1, recipient: "flood-b", message: "f" + i, messageid: "flood-" + i });
+        alice.emit("message", { type: 1, recipient: "flood-b", message: "f" + i, messageid: mid("flood-" + i) });
     }
     await new Promise(r => setTimeout(r, 500));
 
@@ -339,7 +345,7 @@ test("last member disconnects: room history pruned, no orphan", async () => {
 
     /* populate history */
     const got = nextEvent(bob, "message");
-    alice.emit("message", { type: 2, recipient: "#orphan", message: "enc", messageid: "orph-1", hash: OPENROOMHASH });
+    alice.emit("message", { type: 2, recipient: "#orphan", message: "enc", messageid: mid("orph-1"), hash: OPENROOMHASH });
     await got;
 
     /* both disconnect without /leave — socket.io drops them from the room,
@@ -483,13 +489,13 @@ test("B-21: room message from a non-member with the correct hash is dropped", as
 
     const aliceGets = waitForMessage(alice, m => m.message === "injected", 1200)
         .then(() => true).catch(() => false);
-    bob.emit("message", { type: 2, recipient: "#memroom", message: "injected", messageid: "inj-1", hash: OPENROOMHASH });
+    bob.emit("message", { type: 2, recipient: "#memroom", message: "injected", messageid: mid("inj-1"), hash: OPENROOMHASH });
     assert.strictEqual(await aliceGets, false, "non-member injection delivered");
 
     /* the same sender as a member: delivered */
     await ack(bob, "join room", "#memroom", OPENROOMHASH);
     const aliceGets2 = waitForMessage(alice, m => m.message === "member-post");
-    bob.emit("message", { type: 2, recipient: "#memroom", message: "member-post", messageid: "inj-2", hash: OPENROOMHASH });
+    bob.emit("message", { type: 2, recipient: "#memroom", message: "member-post", messageid: mid("inj-2"), hash: OPENROOMHASH });
     assert.ok(await aliceGets2, "member post dropped");
     alice.close();
     bob.close();
@@ -525,7 +531,7 @@ test("B-22: room history capped (mini-server, MECHAT_MAX_ROOM_HISTORY=5)", async
         /* 12 accepted messages: burst of 10, then pace for the 5/s refill */
         for(let i = 0; i < 12; i++) {
             if(i === 10) await new Promise(r => setTimeout(r, 700));
-            s.emit("message", { type: 2, recipient: "#caproom", message: "c" + i, messageid: "cap-" + i, hash: OPENROOMHASH });
+            s.emit("message", { type: 2, recipient: "#caproom", message: "c" + i, messageid: mid("cap-" + i), hash: OPENROOMHASH });
         }
         await new Promise(r => setTimeout(r, 400));
 
@@ -547,7 +553,7 @@ test("B-24: self-DM delivered exactly once", async () => {
 
     let delivered = 0;
     alice.on("message", m => { if(/^self-echo/.test(m.message)) delivered++; });
-    alice.emit("message", { type: 1, recipient: "selfie-a", message: "self-echo", messageid: "self-1" });
+    alice.emit("message", { type: 1, recipient: "selfie-a", message: "self-echo", messageid: mid("self-1") });
     await new Promise(r => setTimeout(r, 500));
 
     assert.strictEqual(delivered, 1, "self-DM delivered " + delivered + " time(s), expected 1");
@@ -560,8 +566,8 @@ test("B-15: multibyte message within 16384 bytes passes the server cap", async (
 
     /* 4000 CJK chars = 12000 UTF-8 bytes -> 24068 hex: over the old
        16384 cap, under the new 32836 */
-    const bobGets = waitForMessage(bob, m => m.messageid === "b15-1", 3000);
-    alice.emit("message", { type: 1, recipient: "b15-b", message: "云".repeat(4000), messageid: "b15-1" });
+    const bobGets = waitForMessage(bob, m => m.messageid === mid("b15-1"), 3000);
+    alice.emit("message", { type: 1, recipient: "b15-b", message: "云".repeat(4000), messageid: mid("b15-1") });
     const delivered = await bobGets.catch(() => null);
     assert.ok(delivered, "multibyte message rejected at the server cap");
     assert.strictEqual(delivered.message, "云".repeat(4000));
@@ -580,19 +586,19 @@ test("V-1: room message with non-string hash (0, null, {}) is dropped, valid sti
     const anyDropped = waitForMessage(bob,
         m => m.message === "v1-0" || m.message === "v1-null" || m.message === "v1-obj", 1200)
         .then(() => true).catch(() => false);
-    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-0", messageid: "v1-0", hash: 0 });
-    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-null", messageid: "v1-null", hash: null });
-    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-obj", messageid: "v1-obj", hash: {} });
+    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-0", messageid: mid("v1-0"), hash: 0 });
+    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-null", messageid: mid("v1-null"), hash: null });
+    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-obj", messageid: mid("v1-obj"), hash: {} });
     assert.strictEqual(await anyDropped, false, "non-string hash delivered to the room");
 
     /* regression: a string hash still posts on the same room */
     const ok = waitForMessage(bob, m => m.message === "v1-ok");
-    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-ok", messageid: "v1-ok", hash: OPENROOMHASH });
+    alice.emit("message", { type: 2, recipient: "#v1room", message: "v1-ok", messageid: mid("v1-ok"), hash: OPENROOMHASH });
     assert.ok(await ok, "valid room message dropped after the V-1 guard");
 
     /* regression: DMs carry no hash at all — the guard is room-scoped */
     const dm = waitForMessage(bob, m => m.message === "v1-dm");
-    alice.emit("message", { type: 1, recipient: "v1-b", message: "v1-dm", messageid: "v1-dm" });
+    alice.emit("message", { type: 1, recipient: "v1-b", message: "v1-dm", messageid: mid("v1-dm") });
     assert.ok(await dm, "hash-less DM dropped by the V-1 guard");
 
     alice.close();
@@ -663,5 +669,100 @@ test("V-12: room info rate-limited — 20 rapid probes, only the burst yields th
     assert.ok(withSalt <= 11, "expected at most burst(+1 refill) to pass, got " + withSalt);
     assert.strictEqual(withSalt + nullSalt, 20, "a probe got neither salt nor null");
     assert.ok(nullSalt >= 9, "expected most probes rate-limited, got " + nullSalt + " nulls");
+    alice.close();
+});
+
+/* --- task 25: server hardening (audit round 4) --- */
+
+test("A-2: room message relayed and stored with allowlisted fields only", async () => {
+    const alice = await namedClient(server, "a2-a");
+    await ack(alice, "join room", "#a2room", OPENROOMHASH);
+    const bob = await namedClient(server, "a2-b");
+    await ack(bob, "join room", "#a2room", OPENROOMHASH);
+
+    const bobGets = waitForMessage(bob, m => m.message === "a2-body");
+    alice.emit("message", {
+        type: 2, recipient: "#a2room", message: "a2-body", messageid: mid("a2"),
+        hash: OPENROOMHASH, evil: "E".repeat(5000), id: "stray", nested: { a: [1] }
+    });
+    const relayed = await bobGets;
+    assert.deepStrictEqual(Object.keys(relayed).sort(), ["message", "messageid", "recipient", "sender", "ts", "type"],
+        "relay leaked non-allowlisted fields: " + JSON.stringify(Object.keys(relayed)));
+
+    /* the stored history packet is allowlisted too */
+    const dump = await (await fetch(server.base + "/messages/a2room?hash=" + OPENROOMHASH)).json();
+    const stored = dump.messages.find(m => m.message === "a2-body");
+    assert.ok(stored, "stored packet missing");
+    assert.deepStrictEqual(Object.keys(stored).sort(), ["message", "messageid", "recipient", "sender", "ts", "type"],
+        "history stored non-allowlisted fields: " + JSON.stringify(Object.keys(stored)));
+
+    alice.close();
+    bob.close();
+});
+
+test("A-2: receipt — routing by sent sender, delivered sender stamped, junk dropped", async () => {
+    const alice = await namedClient(server, "rs-a");
+    const bob = await namedClient(server, "rs-b");
+
+    const aliceGetsReceipt = nextEvent(alice, "receipt");
+    bob.emit("receipt", { messageid: mid("rs"), sender: "rs-a", recipient: "rs-b" });
+    const receipt = await aliceGetsReceipt;
+    assert.strictEqual(receipt.messageid, mid("rs"));
+    assert.strictEqual(receipt.sender, "rs-b", "delivered sender should be the server-stamped emitter");
+
+    /* junk receipts: non-hex id, missing recipient, scalar — dropped, alive */
+    bob.emit("receipt", { messageid: "ghost", sender: "rs-a", recipient: "rs-b" });
+    bob.emit("receipt", { messageid: mid("rs2") });
+    bob.emit("receipt", 42);
+    await new Promise(r => setTimeout(r, 200));
+    const alive = await fetch(server.base + "/messages");
+    assert.strictEqual(alive.status, 200, "server died on a junk receipt");
+
+    alice.close();
+    bob.close();
+});
+
+test("A-3s: zero-byte file:begin consumes no send slot", async () => {
+    const alice = await namedClient(server, "z-a");
+    const bob = await namedClient(server, "z-b");
+
+    let capMsg = null;
+    alice.on("message", m => { if(m.type === 4 && /concurrent file sends/.test(m.message)) capMsg = m.message; });
+
+    /* 9 zero-byte begins: nothing will ever chunk them, so pre-fix 8 of the
+       9 fill the send slots and the rest get capped (probe F-F) */
+    for(let i = 0; i < 9; i++) {
+        alice.emit("file:begin", { to: "z-b", id: String(i).padStart(64, "0"), size: 0, blob: "00" });
+    }
+    /* the 10th (filebegin burst = 10) is a real send — must relay, no cap.
+       bob also received the 9 zero-byte begins, so filter by id */
+    const realId = mid("z");
+    const bobGetsBegin = new Promise(resolve => {
+        bob.on("file:begin", f => { if(f.id === realId) resolve(f); });
+    });
+    alice.emit("file:begin", { to: "z-b", id: realId, size: 65536, blob: "00" });
+    const begin = await bobGetsBegin;
+    assert.strictEqual(begin.id, realId, "real begin not relayed after zero-byte begins");
+
+    await new Promise(r => setTimeout(r, 200));
+    assert.strictEqual(capMsg, null, "send slot leaked: " + capMsg);
+    alice.close();
+    bob.close();
+});
+
+test("A-1: open room under the PBKDF2 constant reports hash:false, password room true", async () => {
+    const alice = await namedClient(server, "of-a");
+
+    const roomsP = nextEvent(alice, "rooms");
+    await ack(alice, "join room", "#openflag", OPENROOMHASH);
+    let rooms = (await roomsP).filter(r => r && r.room === "#openflag");
+    assert.strictEqual(rooms[0].hash, false, "PBKDF2-constant open room should report false");
+
+    const roomsP2 = nextEvent(alice, "rooms");
+    const pwKey = pbkdf2Sync("pw", Buffer.from(OPENROOMSALT, "hex"), 50000, 32, "sha256").toString("hex");
+    await ack(alice, "join room", "#lockflag", pwKey);
+    rooms = (await roomsP2).filter(r => r && r.room === "#lockflag");
+    assert.strictEqual(rooms[0].hash, true, "password room should report true");
+
     alice.close();
 });

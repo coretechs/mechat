@@ -104,6 +104,14 @@ function randomHexSalt () {
     return byteArrToHex(Array.prototype.slice.call(bytes));
 }
 
+/* task 25 / A-1: open rooms (empty password) join with the FIXED salt, so
+   the open/locked flag stays a constant comparison under the PBKDF2 wire
+   hash. The wire `hash` is now the room key itself (pbkdf2Sha256(pass,
+   salt)) — a sniffed join hash no longer cracks instantly to the password.
+   OPENROOMHASH = pbkdf2Sha256("", OPENROOMSALT); server.js hardcodes the
+   same constant, provenance cross-checked in test/security.test.js. */
+const OPENROOMSALT = "0".repeat(32);
+
 function getSharedSecret (privKeyA, pubKeyB) {
     let Z = curve25519.sharedSecret([], privKeyA, pubKeyB).Z;
     return sha256.hex(hkdfSha256(Z, "mechat-dm-v2"));

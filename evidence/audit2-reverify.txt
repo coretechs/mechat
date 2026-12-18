@@ -1,0 +1,10 @@
+PASS — join #probe (PBKDF2 wire hash)
+PASS — A-1 gate: wrong hash 404, PBKDF2 key 200 (404/200)
+A-1: 500 PBKDF2 guesses in 2.4s -> 0×200, 481×429
+PASS — A-1: bucket throttles the flood (481 of 500 throttled)
+A-2: stored keys: type,message,recipient,sender,ts,messageid
+PASS — A-2: allowlisted fields only (dump len 381)
+PASS — A-4: non-hex messageid dropped, 64-hex relayed (bogus=dropped good=true)
+PASS — A-3s: 9 zero-byte begins leak no slot (no cap message)
+
+all re-verifications passed

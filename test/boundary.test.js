@@ -11,13 +11,16 @@
 
 const { test, after } = require("node:test");
 const assert = require("node:assert");
-const { createHash } = require("node:crypto");
+const { createHash, pbkdf2Sync } = require("node:crypto");
 const { spawn } = require("child_process");
 const path = require("path");
 const { startServer, connect, ack, nextEvent, namedClient } = require("./harness");
 
 const sha256hex = s => createHash("sha256").update(s).digest("hex");
-const OPENROOMHASH = sha256hex("");
+/* task 25 / A-1 + A-4: PBKDF2 open-room constant + 64-hex messageids */
+const OPENROOMSALT = "0".repeat(32);
+const OPENROOMHASH = pbkdf2Sync("", Buffer.from(OPENROOMSALT, "hex"), 50000, 32, "sha256").toString("hex");
+const mid = s => sha256hex("mid-" + s);
 const ROOT = path.join(__dirname, "..");
 
 const servers = [];
@@ -157,7 +160,7 @@ test("B-18: message without recipient / null / no-arg / scalar — dropped, serv
     await nextEvent(s, "init");
     await ack(s, "set name", "malformed");
 
-    s.emit("message", { type: 1, message: "no-recipient", messageid: "m1" }); /* T-2 */
+    s.emit("message", { type: 1, message: "no-recipient", messageid: mid("m1") }); /* T-2 */
     s.emit("message", null);
     s.emit("message");
     s.emit("message", 42);
@@ -165,7 +168,7 @@ test("B-18: message without recipient / null / no-arg / scalar — dropped, serv
 
     /* regression: the legit path still works on the same server */
     const got = waitForMessage(s, m => m.message === "still-works");
-    s.emit("message", { type: 1, recipient: "malformed", message: "still-works", messageid: "m2" });
+    s.emit("message", { type: 1, recipient: "malformed", message: "still-works", messageid: mid("m2") });
     assert.ok(await got);
     s.close();
 });
@@ -211,15 +214,15 @@ test("B-0a: receipt from unknown sender dropped, server alive; known sender stil
     const intruder = connect(server);
     await nextEvent(intruder, "init");
     await ack(intruder, "set name", "rcpt-i");
-    intruder.emit("receipt", { messageid: "ghost", sender: "nobody-here", recipient: "rcpt-a" });
+    intruder.emit("receipt", { messageid: mid("ghost"), sender: "nobody-here", recipient: "rcpt-a" });
     await survives(server, "receipt-unknown-sender");
 
     /* regression: real relay still works */
     const bob = await namedClient(server, "rcpt-b");
     const aliceGetsReceipt = nextEvent(alice, "receipt");
-    bob.emit("receipt", { messageid: "m9", sender: "rcpt-a", recipient: "rcpt-b" });
+    bob.emit("receipt", { messageid: mid("m9"), sender: "rcpt-a", recipient: "rcpt-b" });
     const receipt = await aliceGetsReceipt;
-    assert.strictEqual(receipt.messageid, "m9");
+    assert.strictEqual(receipt.messageid, mid("m9"));
 
     alice.close();
     bob.close();
@@ -389,13 +392,13 @@ test("B-4: rename moves the DM route — old name dead, new name live", async ()
     assert.strictEqual(renamed.success, true);
 
     /* old name: the route is gone — silently dropped */
-    bob.emit("message", { type: 1, recipient: "map-a", message: "b4-old", messageid: "b4-1" });
+    bob.emit("message", { type: 1, recipient: "map-a", message: "b4-old", messageid: mid("b4-1") });
     assert.strictEqual(await dropped(alice, m => m.message === "b4-old"), true,
         "DM to the old name still routed");
 
     /* new name: delivered */
     const got = waitForMessage(alice, m => m.message === "b4-new");
-    bob.emit("message", { type: 1, recipient: "map-z", message: "b4-new", messageid: "b4-2" });
+    bob.emit("message", { type: 1, recipient: "map-z", message: "b4-new", messageid: mid("b4-2") });
     assert.ok(await got, "DM to the new name dropped");
 
     alice.close();
@@ -453,10 +456,10 @@ test("B-6: type/messageid guards — spoofed class, junk id, cross-branch droppe
     await ack(bob, "join room", "#b6room", OPENROOMHASH);
 
     /* room branch: unknown render class, object id, 65-char id, DM-typed */
-    alice.emit("message", { type: 9, recipient: "#b6room", message: "b6-type9", messageid: "b6-1", hash: OPENROOMHASH });
+    alice.emit("message", { type: 9, recipient: "#b6room", message: "b6-type9", messageid: mid("b6-1"), hash: OPENROOMHASH });
     alice.emit("message", { type: 2, recipient: "#b6room", message: "b6-objid", messageid: {}, hash: OPENROOMHASH });
     alice.emit("message", { type: 2, recipient: "#b6room", message: "b6-longid", messageid: "x".repeat(65), hash: OPENROOMHASH });
-    alice.emit("message", { type: 1, recipient: "#b6room", message: "b6-dmintoroom", messageid: "b6-4", hash: OPENROOMHASH });
+    alice.emit("message", { type: 1, recipient: "#b6room", message: "b6-dmintoroom", messageid: mid("b6-4"), hash: OPENROOMHASH });
     assert.strictEqual(await dropped(bob, m => m.message === "b6-type9"), true, "type 9 room message delivered");
     assert.strictEqual(await dropped(bob, m => m.message === "b6-objid"), true, "object messageid delivered");
     assert.strictEqual(await dropped(bob, m => m.message === "b6-longid"), true, "65-char messageid delivered");
@@ -464,16 +467,38 @@ test("B-6: type/messageid guards — spoofed class, junk id, cross-branch droppe
 
     /* regression: valid room message still posts */
     const ok = waitForMessage(bob, m => m.message === "b6-ok");
-    alice.emit("message", { type: 2, recipient: "#b6room", message: "b6-ok", messageid: "b6-5", hash: OPENROOMHASH });
+    alice.emit("message", { type: 2, recipient: "#b6room", message: "b6-ok", messageid: mid("b6-5"), hash: OPENROOMHASH });
     assert.ok(await ok, "valid room message dropped by the guards");
 
     /* DM branch: room-typed dropped, DM delivered */
-    bob.emit("message", { type: 2, recipient: "b6-a", message: "b6-roomtodm", messageid: "b6-6" });
+    bob.emit("message", { type: 2, recipient: "b6-a", message: "b6-roomtodm", messageid: mid("b6-6") });
     assert.strictEqual(await dropped(alice, m => m.message === "b6-roomtodm"), true, "room-typed DM delivered");
 
     const dm = waitForMessage(alice, m => m.message === "b6-dm");
-    bob.emit("message", { type: 1, recipient: "b6-a", message: "b6-dm", messageid: "b6-7" });
+    bob.emit("message", { type: 1, recipient: "b6-a", message: "b6-dm", messageid: mid("b6-7") });
     assert.ok(await dm, "valid DM dropped by the guards");
+
+    alice.close();
+    bob.close();
+});
+
+/* --- task 25 / A-4: messageid charset (port 6594, outside the cluster) --- */
+
+test("A-4: messageid must be 64 lowercase hex when present", async () => {
+    const server = await fresh(6594);
+    const alice = await namedClient(server, "a4-a");
+    const bob = await namedClient(server, "a4-b");
+
+    alice.emit("message", { type: 1, recipient: "a4-b", message: "a4-short", messageid: "m1" });
+    alice.emit("message", { type: 1, recipient: "a4-b", message: "a4-upper", messageid: mid("a4").toUpperCase() });
+    alice.emit("message", { type: 1, recipient: "a4-b", message: "a4-long", messageid: "a".repeat(65) });
+    const anyDropped = await dropped(bob, m => /^a4-/.test(m.message), 1200);
+    assert.strictEqual(anyDropped, true, "non-64-hex messageid delivered");
+
+    /* regression: the client's own shape (64 lowercase hex) relays */
+    const ok = waitForMessage(bob, m => m.message === "a4-ok");
+    alice.emit("message", { type: 1, recipient: "a4-b", message: "a4-ok", messageid: mid("a4") });
+    assert.ok(await ok, "64-hex messageid dropped");
 
     alice.close();
     bob.close();

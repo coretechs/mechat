@@ -3,9 +3,10 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — task 24 (server tab spacing) delivered.
-  Gates: 2/2 spacing probe (9.9px desktop / 6.3px mobile), 48/48 browser.
-  Evidence: evidence/servertab-probe.js.
+- **Stage:** TASKS 25/26 DELIVERED — audit round 4 fixes shipped.
+  Gates: 78/78 unit, 50/50 browser, audit2-reverify probe green
+  (evidence/audit2-reverify.txt). Report + resolution table:
+  evidence/security-audit-2.md.
 
 - **Current task:** none in flight.
 
@@ -55,8 +56,17 @@
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.
   - **DG-5:** No failed-join rate limit — if room passwords become attack surface.
+    (Task 25 closed the HTTP half of this: /messages/:room is throttled and
+    the wire hash is PBKDF2-based; the socket-side join-probe half remains.)
   - **N-6:** No TLS (plain HTTP) — ops decision (nginx or https.createServer).
+    (Task 25 made the cookie Secure-flag and the CSP's ws: scheme wait on it.)
   - **DG-1:** No forward secrecy — if "strangers" feature added (ratchet design).
+  - **DG-7 (audit r4 / A-1):** Room-hash gate is still a bearer credential —
+    PBKDF2 slows guessing but a strong password sniffer with the salt still
+    cracks offline at PBKDF2 cost; a challenge-response history gate (or TLS,
+    N-6) is the structural close.
+  - **DG-8 (audit r4 / A-8):** Google Fonts CSS over plain HTTP — self-host
+    when N-6 lands (ops choice, deferred by task 26).
   - **DG-6 (task 19):** fx.js monkey-patches by rebinding — a future refactor
     that calls displayMessage internally through a saved reference would
     bypass the fx hooks. Keep fx at the end of the bundle concat.

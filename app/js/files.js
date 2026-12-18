@@ -16,10 +16,12 @@ var FILES = {
     MAX: 50 * 1024 * 1024,
     NAME_MAX: 128,
     MAX_RX: 4,
+    RX_MAX_TOTAL: 100 * 1024 * 1024, /* task 25 / A-6: aggregate rx cap */
+    RX_STALL_MS: 120000,             /* task 25 / A-6: rx stall abort */
     ABORT_MS: 30000,
     target: null,
-    tx: {}, /* id → { peer, file, name, size, seq, inflight, timer, tail } */
-    rx: {}  /* id → { from, name, size, chunks, received, blob, secret } */
+    tx: {}, /* id → { peer, file, name, size, seq, inflight, timer, tail, ackSeen } */
+    rx: {}  /* id → { from, name, size, chunks, received, blob, secret, timer } */
 };
 
 var FILES_ID_RE = /^[0-9a-f]{64}$/;
@@ -166,12 +168,19 @@ function filesRenderAll () {
         let t = FILES.tx[id];
         if(!filesRow(t.peer)) {
             clearTimeout(t.timer);
+            /* task 25 / A-3c: tell the peer (and free the server's send
+               slot) — the row IS the route, but the cancel is what releases
+               the transfer on both ends */
+            APP.socket.emit("file:cancel", { to: t.peer, id: id });
             delete FILES.tx[id];
         }
         else filesRenderTx(id);
     }
     for(id in FILES.rx) {
-        if(!filesRow(FILES.rx[id].from)) delete FILES.rx[id];
+        if(!filesRow(FILES.rx[id].from)) {
+            clearTimeout(FILES.rx[id].timer);
+            delete FILES.rx[id];
+        }
         else filesRenderRx(id);
     }
 }
@@ -277,7 +286,8 @@ function filesSend (peer, file) {
 
     FILES.tx[id] = {
         peer: peer, file: file, name: name, size: file.size,
-        secret: secret, seq: 0, inflight: 0, timer: null, tail: Promise.resolve(), done: false
+        secret: secret, seq: 0, inflight: 0, timer: null, tail: Promise.resolve(), done: false,
+        ackSeen: {} /* task 25 / A-7: one decrement per seq, ever */
     };
 
     APP.socket.emit("file:begin", {
@@ -345,19 +355,27 @@ function filesTxCleanup (id, why, notify) {
     clearTimeout(t.timer);
     delete FILES.tx[id];
     filesRemoveIndicators(t.peer, "fileIndTx");
-    /* notify: the peer's rx entry dies on the relayed file:cancel */
+    /* notify: the peer's rx entry dies on the relayed file:cancel — and the
+       server frees this socket's send slot on ANY file:cancel from the owner
+       (task 25 / A-3c), so aborts must notify too */
     if(notify) APP.socket.emit("file:cancel", { to: t.peer, id: id });
     if(why) filesStatus(why + " [" + t.peer + "]", 4);
 }
 
 function filesTxAbort (id, why) {
-    filesTxCleanup(id, why, false);
+    filesTxCleanup(id, why, true);
 }
 
 function filesOnAck (ack) {
     if(!ack || typeof ack !== "object") return;
     let t = FILES.tx[ack.id];
     if(!t || ack.from !== t.peer) return;
+    /* task 25 / A-7: window + uniqueness — a peer spamming acks can neither
+       drive inflight to 0 (false done / extra pumping) nor ack outside the
+       16-deep window behind/ahead of the send cursor */
+    if(t.ackSeen[ack.seq]) return;
+    t.ackSeen[ack.seq] = true;
+    if(ack.seq >= t.seq || ack.seq < t.seq - FILES.WINDOW - 2) return;
     if(t.inflight > 0) t.inflight--;
     if(t.done) return;
 
@@ -374,6 +392,7 @@ function filesRxComplete (id) {
         total = filesChunks(r.size),
         i;
 
+    clearTimeout(r.timer);
     for(i = 0; i < total; i++) {
         if(!r.chunks[i]) return; /* short — wait for the rest */
         parts.push(r.chunks[i]);
@@ -384,9 +403,21 @@ function filesRxComplete (id) {
     filesStatus("⬇ [" + r.name + "] (" + filesSize(r.size) + ") from [" + r.from + "] received — click ⬇ next to their name to save", 5);
 }
 
+/* task 25 / A-6: a peer that begins and trickles must not pin memory
+   forever — rx mirrors the tx stall timer (generous: 120s) */
+function filesRxArm (id) {
+    let r = FILES.rx[id];
+    if(!r) return;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(function () {
+        filesRxAbort(id, "*** no chunks for 120s — transfer expired ***");
+    }, FILES.RX_STALL_MS);
+}
+
 function filesRxCleanup (id, why, notify) {
     let r = FILES.rx[id];
     if(!r) return;
+    clearTimeout(r.timer);
     delete FILES.rx[id];
     filesRemoveIndicators(r.from, "fileIndRx");
     if(notify) APP.socket.emit("file:cancel", { to: r.from, id: id });
@@ -415,6 +446,14 @@ function filesOnBegin (f) {
     if(FILES.rx[f.id]) return; /* duplicate begin */
     if(Object.keys(FILES.rx).length >= FILES.MAX_RX) return;
 
+    /* task 25 / A-6: aggregate cap — MAX_RX × MAX alone pins 200MB */
+    let total = 0;
+    for(let rid in FILES.rx) total += FILES.rx[rid].size;
+    if(total + f.size > FILES.RX_MAX_TOTAL) {
+        filesStatus("*** incoming [" + f.from + "] exceeds the " + filesSize(FILES.RX_MAX_TOTAL) + " receive budget ***", 4);
+        return;
+    }
+
     let secret = APP.secrets[f.from];
     if(secret === undefined) return;
 
@@ -428,12 +467,13 @@ function filesOnBegin (f) {
 
     FILES.rx[f.id] = {
         from: f.from, name: name, size: f.size,
-        chunks: {}, received: 0, blob: null, secret: secret
+        chunks: {}, received: 0, blob: null, secret: secret, timer: null
     };
     filesRenderRx(f.id);
     filesStatus("⬇ incoming [" + name + "] (" + filesSize(f.size) + ") from [" + f.from + "]…");
 
     if(f.size === 0) filesRxComplete(f.id);
+    else filesRxArm(f.id);
 }
 
 function filesOnChunk (f) {
@@ -463,6 +503,7 @@ function filesOnChunk (f) {
 
     r.chunks[f.seq] = new Uint8Array(bytes);
     r.received += bytes.length;
+    filesRxArm(f.id); /* task 25 / A-6: each chunk re-arms the stall timer */
     APP.socket.emit("file:ack", { to: f.from, id: f.id, seq: f.seq });
 
     if(r.received >= r.size) filesRxComplete(f.id);

@@ -64,7 +64,7 @@ function setName (name) {
 function processCommand (message) {
     let parsed = message.split(/[ ]+/).filter(Boolean);
     let command = parsed[0];
-    let room = "", recipient = "", pass = "", hash = "", action = "";
+    let room = "", recipient = "", pass = "", action = "";
 
     /* task 12 / B-23: missing argument falls into the error branch
        instead of a TypeError on parsed[1] */
@@ -77,7 +77,6 @@ function processCommand (message) {
         case "/join":
             room = parsed[1].substring(0, 1) !== "#" ? "#" + parsed[1] : parsed[1];
             pass = parsed[2] || "";
-            hash = sha256.hex(pass);
 
             if(room.length > APP.maxRoomLength) {
                 processMessage({ type: 4, message: "error: room name can not be longer than " + (APP.maxRoomLength - 1) + " characters" });
@@ -86,12 +85,16 @@ function processCommand (message) {
             /* task 15 / B-6: ask the server for the room's salt (stored, or
                null for a room we create), derive the room key SYNCHRONOUSLY
                before the join emit — the server pushes history ahead of the
-               ack, so an async derivation would race it */
+               ack, so an async derivation would race it.
+               task 25 / A-1: an open room (no password) we create uses the
+               FIXED salt so the open/locked flag stays a constant; the wire
+               hash is the PBKDF2 room key itself (same value this page
+               decrypts with; the server stays hash-opaque) */
             APP.socket.emit("room info", room, function (info) {
-                let salt = (info && info.salt) || randomHexSalt();
+                let salt = (info && info.salt) || (pass === "" ? OPENROOMSALT : randomHexSalt());
                 APP.roomKeys[room] = pbkdf2Sha256(pass, salt);
                 APP.roomPasses[room] = pass;
-                APP.socket.emit("join room", room, hash, salt, function (result) {
+                APP.socket.emit("join room", room, APP.roomKeys[room], salt, function (result) {
                     if(result.success) {
                         createTab(room, 2, true);
                     }
@@ -148,14 +151,13 @@ function processCommand (message) {
                 else if(getRoom(recipient)) {
                     createTab(recipient, 2, true);
                     let messageId = getMessageId();
-                    let roomPass = APP.roomPasses[recipient];
-                    let passHash = sha256.hex(roomPass);
                     let m = {
                         type: 2,
                         message: encryptMessage(message, messageId, APP.roomKeys[recipient], recipient, 2),
                         messageid: messageId,
                         recipient: recipient,
-                        hash: passHash
+                        /* task 25 / A-1: the room key IS the wire hash now */
+                        hash: APP.roomKeys[recipient]
                     };
                     sendTo(m);
                 }
@@ -171,18 +173,20 @@ function processCommand (message) {
                     break;
                 }
                 /* task 14 / B-16 + N-5: /me is encrypted like every other
-                   type — room: the room password, DM: the peer secret */
+                   type — room: the room password, DM: the peer secret.
+                   task 25 / A-1: the room branch carries the room key as
+                   the wire hash; DMs carry none (the server ignores it). */
                 let messageId = getMessageId();
-                /* roomPasses can legitimately be "" (open room) — test with
-                   !== undefined, not || */
+                /* roomKeys can legitimately hold an open-room key (pass "")
+                   — test with !== undefined, not || */
                 let secret = APP.roomKeys[recipient] !== undefined ? APP.roomKeys[recipient] : APP.secrets[recipient];
                 let m = {
                     type: 3,
                     message: encryptMessage(action, messageId, secret, recipient, 3),
                     messageid: messageId,
-                    recipient: recipient,
-                    hash: APP.roomPasses[recipient] ? sha256.hex(APP.roomPasses[recipient]) : sha256.hex("")
+                    recipient: recipient
                 };
+                if(APP.roomKeys[recipient] !== undefined) m.hash = APP.roomKeys[recipient];
                 sendTo(m);
             }
             break;

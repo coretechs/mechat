@@ -256,3 +256,37 @@
   8-cap releases). Cleanup: download click drops the rx entry + indicator;
   a transfer whose peer row vanished is dropped on the next users render.
   Closes two of task 21's stated gaps (cancel, rx cleanup).
+- 2026-12-17 — Security audit round 4 (read-only, user-requested): full
+  re-read against the round-1..3 record + probe verification
+  (evidence/audit2-probe.js → audit2-probe.txt) before adoption. 9 new
+  findings A-1..A-9 (evidence/security-audit-2.md); headline: A-1 —
+  GET /messages/:room?hash= is a silent, unthrottled H(pass) password
+  oracle (~7.4k guesses/s probed); Task 15's PBKDF2 protects the room key
+  but not the route's bare-hash gate. One suspected finding DIED on its own
+  probe (F-D: /js/:file.js prototype lookup — Express 5 null-prototype
+  locals). No fixes contracted yet — report to decision owner.
+- 2026-12-17 — Task 25: server hardening (audit round 4). A-1: per-IP token
+  bucket (20 burst / 1 per 2s / 429) on /messages/:room + OPENROOMHASH becomes
+  PBKDF2("", fixed salt "0"x32) — hardcoded constant, provenance test vs node's
+  pbkdf2Sync (no boot-time KDF). A-2: message packets BUILT from an allowlist
+  (type/messageid/recipient/message + stamped sender/ts; hash checked not
+  copied); receipts normalized, sender server-stamped, routing still by the
+  sent sender. A-3s: zero-byte file:begin stores no send state. A-4: messageid
+  present ⇒ 64-hex. A-5: CSP/nosniff/frame/referrer headers, x-powered-by off.
+  A-8o: socket.io allowRequest origin check (foreign Origin 403; none/same 200;
+  node clients unaffected). js-sha256 → devDependencies (server's last npm
+  use was the old constant). Knowledge-proof route gate REJECTED: strictly
+  weaker than the PBKDF2 wire hash (another bearer credential). 74/74 unit.
+- 2026-12-17 — Task 26: client hardening (audit round 4). A-1 wire: /join,
+  /msg and /me room branches carry APP.roomKeys[room] as the hash (the value
+  already derived pre-join — task 15's synchronous derivation rides it); open
+  rooms use OPENROOMSALT (crypto.js) so the flag stays constant. A-3c: abort
+  paths and the peer-row-gone drop emit file:cancel (peer rx dies, server
+  slot frees). A-6: rx stall timer 120s (re-armed per chunk) + 100MB aggregate
+  cap. A-7: filesOnAck window + per-seq uniqueness (no false done/pump from
+  ack spam). A-8c: cookie SameSite=Lax (+Secure under https). Deferred:
+  Google Fonts self-hosting (ops). Gates: 78/78 unit, 50/50 browser (new:
+  A-1 wire-hash cross-check, A-8c cookie), audit2-reverify probe green.
+  Test churn: non-hex messageids → mid() hex literals (A-4); the browser
+  gate's own "history-msg-1" injection was caught by the new guard mid-run —
+  the check proving the check.

@@ -5,7 +5,6 @@ const fs = require("fs"),
     config = require("config"),
     compress = require("compression"),
     favicon = require("serve-favicon"),
-    sha256 = require("js-sha256"),
     express = require("express"),
     http = require("http"),
     socketio = require("socket.io"),
@@ -20,12 +19,36 @@ const HOST = "server",
     /* task 18 / B-3: __dirname-relative like every other read below — the
        old CWD-relative read died when the server was started from app/ */
     VERSION = JSON.parse(fs.readFileSync(__dirname + "/../package.json")).version,
-    START_TS = Date.now(),
-    OPENROOMHASH = sha256("");
+    START_TS = Date.now();
+
+/* task 25 / A-1 + A-4: the room "hash" on the wire is now PBKDF2(pass, salt)
+   — the client's roomKey — not sha256(pass), so a sniffed join hash no longer
+   cracks instantly (50k iterations per guess). Open rooms join with the FIXED
+   salt "0"x32, keeping the open/locked flag a constant comparison:
+   OPENROOMHASH = PBKDF2-HMAC-SHA256("", hex"0000...0", 50000) = 32 bytes.
+   Hardcoded (no boot-time KDF): provenance = node crypto pbkdf2Sync,
+   cross-checked in test/security.test.js against both this constant and the
+   client's js-sha256 derivation. Server stays hash-OPAQUE (string compare). */
+const OPENROOMSALT = "0".repeat(32),
+    OPENROOMHASH = "828308a2cfbb4b2d7c0f40896b2df68c99324aad2df104eab5ad2570cf898426";
+
+/* task 25 / A-4: messageid present ⇒ 64 lowercase hex (what getMessageId
+   always emits); absent stays tolerated (B-6 direct-emit precedent) */
+const MESSAGEID_RE = /^[0-9a-f]{64}$/;
 
 const server = http.createServer(app);
 
-const io = socketio(server);
+/* task 25 / A-8o: origin check on the handshake — any website can otherwise
+   open a socket (CSWSH). No Origin header ⇒ allow (node clients, tools).
+   Behind a proxy, Host must still equal the public origin's host. */
+const io = socketio(server, {
+    allowRequest: (req, callback) => {
+        let origin = req.headers.origin;
+        if(!origin) return callback(null, true);
+        try { return callback(null, new URL(origin).host === req.headers.host); }
+        catch(ex) { return callback(null, false); }
+    }
+});
 
 const messages = {};
 const roomHashes = {};
@@ -101,6 +124,31 @@ const MAX_FILE_CHUNK_HEX = 2 * FILE_CHUNK_HEX + 64;
 const MAX_FILE_META_HEX = 2 * (2 + 4 * 128) + 64;
 const MAX_FILE_SENDS_PER_SOCKET = 8;
 const FILE_ID_RE = /^[0-9a-f]{64}$/;
+
+/* task 25 / A-1: /messages/:room is the one unthrottled read — with the
+   bare-H(pass) gate it was a silent password oracle (~7.4k guesses/s probed;
+   evidence/security-audit-2.md). Per-IP token bucket, same strict-and-simple
+   shape as the socket buckets: 20 burst, 1 per 2s (a real client reads a
+   room's history once per join/click), 429 on empty. Idle buckets are pruned
+   when the map outgrows 1024 entries. */
+const HISTORY_RL = { capacity: 20, refillPerSec: 0.5 };
+const historyBuckets = new Map();
+
+function historyAllowed (ip) {
+    let now = Date.now();
+    if(historyBuckets.size > 1024) {
+        for(let [key, b] of historyBuckets) {
+            if(now - b.ts > 300000) historyBuckets.delete(key);
+        }
+    }
+    let bucket = historyBuckets.get(ip) || { tokens: HISTORY_RL.capacity, ts: now };
+    bucket.tokens = Math.min(HISTORY_RL.capacity, bucket.tokens + (now - bucket.ts) / 1000 * HISTORY_RL.refillPerSec);
+    bucket.ts = now;
+    historyBuckets.set(ip, bucket);
+    if(bucket.tokens < 1) return false;
+    bucket.tokens -= 1;
+    return true;
+}
 
 function rateAllowed (socket, kind) {
     let bucket = socket.limits[kind],
@@ -256,6 +304,27 @@ function validNameFormat (string) {
     return string.match(/^[a-z0-9-_]+$/i);
 }
 
+/* task 25 / A-5: security headers + no framework banner. The app ships zero
+   inline script/style, so the CSP is strict; Google Fonts stays allowed for
+   stylesheets/fonts until self-hosting (deferred, audit A-8). */
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+    res.set("Content-Security-Policy",
+        "default-src 'self'; " +
+        "script-src 'self'; " +
+        "style-src 'self' https://fonts.googleapis.com; " +
+        "font-src 'self' https://fonts.gstatic.com; " +
+        "connect-src 'self' ws: wss:; " +
+        "img-src 'self' data: blob:; " +
+        "frame-ancestors 'none'; " +
+        "base-uri 'self'; " +
+        "object-src 'none'");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("X-Frame-Options", "DENY");
+    res.set("Referrer-Policy", "same-origin");
+    next();
+});
+
 /* task 12 / B-2: room-name charset — same spirit as validNameFormat.
    Breaking for odd-named rooms by decision (2026-12-17): names outside
    this set stop being joinable. */
@@ -301,12 +370,18 @@ app.get("/messages", (req, res) => {
     res.json({ messages: messages[HOST] });
 });
 
-/* task 15 / B-17: room history read requires the room hash (H(pass)).
-   /messages (server tab) stays open by design — documented.
-   task 18 / B-7: next() belongs to the no-match 404 fallthrough only. */
+/* task 15 / B-17: room history read requires the room hash (now the PBKDF2
+   room key — A-1). /messages (server tab) stays open by design — documented.
+   task 18 / B-7: next() belongs to the no-match 404 fallthrough only.
+   task 25 / A-1: per-IP throttle in front of the hash comparison. */
 app.get("/messages/:room", (req, res, next) => {
     let room = "#" + req.params.room;
-    if(getRoom(room) && roomHashes[room] === req.query.hash) {
+    if(!getRoom(room)) return next(); /* no room -> 404 fallthrough */
+    if(!historyAllowed(req.ip)) {
+        res.status(429).json({ error: "too many history reads, slow down" });
+        return;
+    }
+    if(roomHashes[room] === req.query.hash) {
         res.json({ messages: messages[room] });
     }
     else next();
@@ -481,12 +556,13 @@ io.on("connection", socket => {
            this handler from a raw client) */
         if(!message || typeof message !== "object") return;
         if(typeof message.message !== "string" || !message.message) return;
-        /* task 18 / B-6: type + messageid boundary guards — a raw client
-           must not inject arbitrary render classes (4-7 ride every pane) or
-           arbitrary DOM ids. Absent stays tolerated (direct-emit clients);
-           the per-branch check narrows to the legal classes below. */
+        /* task 18 / B-6: type boundary guard — a raw client must not inject
+           arbitrary render classes (4-7 ride every pane). Absent stays
+           tolerated (direct-emit clients); the per-branch check narrows to
+           the legal classes below. task 25 / A-4: messageid is 64-hex when
+           present (what the client always emits). */
         if(message.type !== undefined && (!Number.isInteger(message.type) || message.type < 1 || message.type > 3)) return;
-        if(message.messageid !== undefined && (typeof message.messageid !== "string" || message.messageid.length > 64)) return;
+        if(message.messageid !== undefined && (typeof message.messageid !== "string" || !MESSAGEID_RE.test(message.messageid))) return;
         if(!rateAllowed(socket, "message")) {
             socket.emit("message", createMessage({ type: 4, message: "*** sending too fast, messages dropped ***" }));
             return;
@@ -494,12 +570,23 @@ io.on("connection", socket => {
         if(message.message.length > MAX_MESSAGE_HEX) {
             socket.emit("message", createMessage({ type: 4, message: "*** exceeded max message length of " + MAX_MESSAGE_HEX + " ***" }));
             return;
-        } 
-
-        message.sender = socket.name;
-        message.ts = getFormattedUTCTimestamp();
+        }
 
         if(typeof message.recipient !== "string") return;
+
+        /* task 25 / A-2: field allowlist — the stored/emitted packet is
+           BUILT from known fields, not the relayed object. A raw client's
+           extra properties (probe: a 200KB `evil` field rode through into
+           room history and replayed to every joiner) die here; `hash` is
+           checked in the room branch and never copied. */
+        let packet = {
+            type: message.type,
+            message: message.message,
+            recipient: message.recipient,
+            sender: socket.name,
+            ts: getFormattedUTCTimestamp()
+        };
+        if(message.messageid !== undefined) packet.messageid = message.messageid;
 
         if(message.recipient.substring(0, 1) === "#") {
             let room = getRoom(message.recipient);
@@ -514,11 +601,10 @@ io.on("connection", socket => {
             if(room && message.hash === roomHashes[room] && socket.rooms.has(message.recipient)) {
                 /* task 18 / B-6: cross-branch — a room carries room text (2)
                    or /me (3), never a DM-typed packet */
-                if(message.type === 2 || message.type === 3) {
-                    messages[room].push(message);
+                if(packet.type === 2 || packet.type === 3) {
+                    messages[room].push(packet);
                     if(messages[room].length > MAX_ROOM_HISTORY) messages[room].splice(0, messages[room].length - MAX_ROOM_HISTORY);
-                    delete message.hash;
-                    socket.nsp.to(room).emit("message", message);
+                    socket.nsp.to(room).emit("message", packet);
                 }
             }
         }
@@ -526,13 +612,13 @@ io.on("connection", socket => {
             let recipient = getSocketByName(message.recipient);
             /* task 18 / B-6: cross-branch — a DM carries DM text (1) or /me
                (3), never a room-typed packet */
-            if(recipient && (message.type === 1 || message.type === 3)) {
+            if(recipient && (packet.type === 1 || packet.type === 3)) {
                 /* sprinkle B-24: a self-DM is one socket — emitting to both
                    delivered it (and its receipt) twice */
-                if(recipient === socket) socket.emit("message", message);
+                if(recipient === socket) socket.emit("message", packet);
                 else {
-                    socket.emit("message", message);
-                    recipient.emit("message", message);
+                    socket.emit("message", packet);
+                    recipient.emit("message", packet);
                 }
             }
         }
@@ -541,9 +627,15 @@ io.on("connection", socket => {
     socket.on("receipt", receipt => {
         if(!socketReady(socket)) return;
         if(!receipt || typeof receipt !== "object") return;
+        /* task 25 / A-2: normalized like messages — 64-hex messageid, string
+           recipient; routing still uses the SENT sender (the original DM
+           sender — the relay target), while the delivered packet carries the
+           server-stamped emitter as sender */
+        if(typeof receipt.messageid !== "string" || !MESSAGEID_RE.test(receipt.messageid)) return;
+        if(typeof receipt.recipient !== "string" || !receipt.recipient.length) return;
         let s = getSocketByName(receipt.sender);
         /* task 11 / B-0a: unknown sender must not take the process down */
-        if(s) s.emit("receipt", receipt);
+        if(s) s.emit("receipt", { messageid: receipt.messageid, sender: socket.name, recipient: receipt.recipient });
     });
 
     /* --- task 21: file transfer relay --------------------------------
@@ -573,7 +665,10 @@ io.on("connection", socket => {
         let recipient = getSocketByName(to);
         if(!recipient) return;
 
-        socket.fileSends.set(id, { size: size, seq: 0 });
+        /* task 25 / A-3s: a zero-byte file has no chunks — the send-state
+           entry would otherwise live until disconnect (only the chunk
+           handler deletes). Relay the begin; store nothing. */
+        if(size > 0) socket.fileSends.set(id, { size: size, seq: 0 });
         recipient.emit("file:begin", { from: socket.name, id: id, size: size, blob: blob });
     });
 

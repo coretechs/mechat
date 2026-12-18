@@ -185,14 +185,27 @@ async function main () {
         check("alice receives room message", true);
 
         /* wire format (task 5): server-stored room message carries messageid, not id.
-           (task 15 / B-17: the endpoint now requires the room hash) */
+           (task 15 / B-17: the endpoint now requires the room hash.
+           task 25 / A-1: browserroom is open, so its hash is the PBKDF2
+           constant pbkdf2("", fixed salt "0"x32), not sha256("")) */
         const { createHash: nodeHash, pbkdf2Sync } = require("node:crypto");
-        const emptyHash = nodeHash("sha256").update("").digest("hex");
+        const emptyHash = pbkdf2Sync("", Buffer.from("0".repeat(32), "hex"), 50000, 32, "sha256").toString("hex");
         const stored = await (await fetch(BASE + "/messages/browserroom?hash=" + emptyHash)).json();
         const lastMsg = stored.messages[stored.messages.length - 1];
         check("room message wire format: messageid, no id",
             lastMsg.messageid !== undefined && lastMsg.id === undefined,
             JSON.stringify({ messageid: lastMsg.messageid, id: lastMsg.id }));
+
+        /* task 25 / A-1: the client's own half — the open room's derived key
+           IS the wire hash (the fetch above already proved the server stores
+           it), and the rooms list still reports the room as open */
+        const a1 = await alice.evaluate(() => ({
+            key: APP.roomKeys["#browserroom"],
+            open: (APP.rooms.find(r => r && r.room === "#browserroom") || {}).hash
+        }));
+        check("A-1: open-room wire hash = client PBKDF2 key = constant, flag open",
+            a1.key === emptyHash && a1.open === false,
+            JSON.stringify(a1));
 
         /* DOM id (task 5): room messages get sr.id like DMs */
         check("room message has DOM id on receiver",
@@ -205,13 +218,15 @@ async function main () {
            with the deploy restart anyway. In the red run this encrypts and
            decrypts with the same pre-fix page, so it passes both ways.) */
         await alice.evaluate(() => {
-            const messageId = "history-msg-1";
+            /* task 25 / A-4: the server now pins messageid to 64 hex —
+               the injection uses the client's own id shape */
+            const messageId = sha256.hex("history-msg-1");
             APP.socket.emit("message", {
                 type: 2,
                 message: encryptMessage("history-room-msg", messageId, APP.roomKeys["#browserroom"], "#browserroom", 2),
                 messageid: messageId,
                 recipient: "#browserroom",
-                hash: sha256.hex("")
+                hash: APP.roomKeys["#browserroom"] /* task 25 / A-1: key = wire hash */
             });
         });
         const carol = await browser.newPage();
@@ -886,6 +901,12 @@ async function main () {
             check("F-8: download click cleans indicator + rx entry, bytes intact",
                 f8ready && f8clean && f8bytes, "ready=" + f8ready + " clean=" + f8clean + " bytes=" + f8bytes);
         }
+
+        /* task 25 / A-8c: the name cookie carries SameSite=Lax */
+        const cookies = await alice.context().cookies();
+        const nameCookie = cookies.find(c => c.name === "name");
+        check("A-8c: name cookie SameSite=Lax", !!nameCookie && nameCookie.sameSite === "Lax",
+            JSON.stringify(nameCookie && { sameSite: nameCookie.sameSite }));
 
         /* no uncaught page errors */
         check("no uncaught page errors", errors.alice.length === 0 && errors.bob.length === 0,

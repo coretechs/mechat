@@ -111,3 +111,22 @@ test("C-4: the server shares the client hexToByteArr — single source, no drift
     assert.strictEqual(shared.byteArrToHex([0, 255, 16]), "00ff10");
     assert.match(shared.getFormattedUTCTimestamp(), /^\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2} UTC$/);
 });
+
+/* Task 25 / A-1: the open-room hash constant. server.js hardcodes it (no
+   boot-time KDF) — provenance is that it IS PBKDF2-HMAC-SHA256("", fixed
+   salt "0"x32, 50000), the value the client derives in crypto.js. Same
+   lesson as the curve25519 pin: a constant needs a verifiable origin. */
+test("A-1: OPENROOMHASH provenance — server constant = PBKDF2 over the fixed salt", () => {
+    const serverSrc = fs.readFileSync(path.join(ROOT, "app/server.js"), "utf8");
+    const m = serverSrc.match(/OPENROOMHASH = "([0-9a-f]{64})"/);
+    assert.ok(m, "OPENROOMHASH constant not found in server.js");
+    assert.strictEqual(m[1], nodeCrypto.pbkdf2Sync("", Buffer.from("0".repeat(32), "hex"), 50000, 32, "sha256").toString("hex"));
+
+    /* the client half: same salt constant, same derivation (crypto.js).
+       const declarations live in the vm's global lexical scope, not on the
+       sandbox object — read them through the context */
+    const c = loadClient();
+    const clientSalt = vm.runInContext("OPENROOMSALT", c);
+    assert.strictEqual(clientSalt, "0".repeat(32), "client OPENROOMSALT drifted");
+    assert.strictEqual(c.pbkdf2Sha256("", clientSalt), m[1], "client derivation != server constant");
+});

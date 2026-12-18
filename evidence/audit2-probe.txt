@@ -1,0 +1,24 @@
+alice set name: true
+alice set pubkey: true
+join #probe: true joined room [#probe]
+F-A GET wrong hash: 404 | right hash: 200 | no hash: 404
+F-A oracle: 500 sequential guesses in 68ms (0.14ms/guess), hits=0
+F-A 50 parallel guesses in 26ms
+F-B keys on stored/relayed message: type,recipient,message,messageid,evil,nested,sender,ts | evil length: 200000
+F-B /messages/probe body length: 200311 | evil in dump: true
+F-C: emitted messageid='" onload="x (64-char hex check would reject); server relayed without error (client-side check)
+F-D /js/main.js -> 200 | len 62491 | head: "\"use strict\";\n\nfunction getUser (name) {"
+F-D /js/thirdparty.js -> 200 | len 49740 | head: "/* ====================================="
+F-D /js/constructor.js -> 404 | len 156 | head: "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"
+F-D /js/tostring.js -> 404 | len 153 | head: "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"
+F-D /js/hasownproperty.js -> 404 | len 159 | head: "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"
+F-E room info #probe: {"salt":"92266c8b0218fdbddde11b9bb1e3b0c5"} | #nosuchroom: {"salt":null}
+F-F: 9 zero-byte begins + 1 more → *** too many concurrent file sends (8) ***
+
+--- server log tail ---
+Express server started on port 6594
+new socket connected: OkDQj64n_ktZ8RgmAAAA
+name set to [alice] for socket: OkDQj64n_ktZ8RgmAAAA
+new socket connected: 4twoCIFUXCRc_z5FAAAB
+name set to [bob] for socket: 4twoCIFUXCRc_z5FAAAB
+

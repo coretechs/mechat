@@ -32,7 +32,12 @@ function setCookie (cname, cvalue, exdays) {
     let d = new Date();
     d.setTime(d.getTime() + (exdays * 24 * 60 * 60 * 1000));
     let expires = "expires=" + d.toUTCString();
-    document.cookie = cname + "=" + cvalue + "; " + expires + "; path=/;";
+    /* task 25 / A-8c: SameSite=Lax always; Secure once the page is https
+       (plain-HTTP prod would drop a Secure cookie — N-6 gates it). JS must
+       read the name cookie, so no HttpOnly. */
+    let flags = "; " + expires + "; path=/; SameSite=Lax";
+    if(typeof location !== "undefined" && location.protocol === "https:") flags += "; Secure";
+    document.cookie = cname + "=" + cvalue + flags;
 }
 
 function byteArrToHex (byteArr) {
