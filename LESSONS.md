@@ -70,3 +70,10 @@
   the run into separate invocations. Also: a spawn-wait promise with no
   resolve path fails at the timeout AND leaks the child — the leaked server
   held the test runner open for minutes (looked like a suite hang).
+- [verification] rebinding a global does not rebind a registered listener →
+  client.js registered APP.socket.on("message", processMessage) with the
+  ORIGINAL reference before fx.js rebinding took effect, so socket-delivered
+  messages bypassed every fx wrapper (receive blips never fired; only
+  call-site-resolved names like sendTo were hooked). Re-register wrappers
+  via socket.off/on. The fxBlip spy probe localized it in one run: ctx +
+  send path healthy, receive path silent.

@@ -222,3 +222,14 @@
   Evidence: 58/58 unit, 37/37 browser, 13/13 UI probe + mobile probe,
   4 screenshots. Three probe reds were probe bugs (self-/msg predates:
   computeSecrets skips self; tab-switch hid panes from the scrape).
+- 2026-12-17 — Task 19 follow-up: sound fix (decision owner: "sound doesnt
+  seem to play"). Probe (evidence/snd-probe.js, kept as a reusable probe)
+  found two real bugs + one tuning issue: (1) socket listeners captured the
+  original processMessage/processMessages refs at client.js load, before
+  fx.js rebinding — receive blips never fired; fixed with socket.off/on
+  re-registration of the wrappers. (2) sound was not gated by FX_QUIET —
+  a 500-message room join would have machine-gunned blips; now silent in
+  history replays. (3) gains roughly doubled (0.03→0.06 sends/receives etc.)
+  — square wave at 0.03 is nearinaudible. Gates re-run: 58/58 unit,
+  37/37 browser; probe shows bob's 520/780Hz receive blips firing,
+  ctx running@48k, zero swallowed errors, zero pageerrors.

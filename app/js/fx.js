@@ -122,12 +122,12 @@ function fxBlip (freq, dur, gain, delay) {
     catch(ex) { /* silent */ }
 }
 
-var fxsndSend    = function () { fxBlip(1180, 0.06, 0.03); fxBlip(1560, 0.05, 0.025, 0.045); };
-var fxsndRecv    = function () { fxBlip(520, 0.07, 0.035); fxBlip(780, 0.08, 0.03, 0.06); };
-var fxsndRoom    = function () { fxBlip(660, 0.06, 0.03); };
-var fxsndSystem  = function () { fxBlip(330, 0.09, 0.025); };
-var fxsndKey     = function () { fxBlip(220, 0.025, 0.012); };
-var fxsndSweep   = function () { fxBlip(180, 0.35, 0.03); fxBlip(360, 0.3, 0.025, 0.08); fxBlip(720, 0.25, 0.02, 0.16); };
+var fxsndSend    = function () { fxBlip(1180, 0.06, 0.06); fxBlip(1560, 0.05, 0.05, 0.045); };
+var fxsndRecv    = function () { fxBlip(520, 0.07, 0.07); fxBlip(780, 0.08, 0.06, 0.06); };
+var fxsndRoom    = function () { fxBlip(660, 0.06, 0.055); };
+var fxsndSystem  = function () { fxBlip(330, 0.09, 0.05); };
+var fxsndKey     = function () { fxBlip(220, 0.025, 0.02); };
+var fxsndSweep   = function () { fxBlip(180, 0.35, 0.05); fxBlip(360, 0.3, 0.045, 0.08); fxBlip(720, 0.25, 0.04, 0.16); };
 
 window.addEventListener("keydown", fxUnlockAudio, { once: true });
 window.addEventListener("pointerdown", fxUnlockAudio, { once: true });
@@ -182,11 +182,15 @@ processMessage = function (message) {
     fxProcessMessage(message);
     try {
         fxLastText = typeof message.message === "string" ? message.message : null;
-        /* sound: peers' chat gets a blip; system lines a soft one */
-        if(message.sender !== APP.name && (message.type === 1 || message.type === 2 || message.type === 3)) {
-            message.type === 2 ? fxsndRoom() : fxsndRecv();
+        /* sound: peers' chat gets a blip; system lines a soft one —
+           quiet during history replays (FX_QUIET) so a 500-message room
+           join doesn't machine-gun */
+        if(!FX_QUIET) {
+            if(message.sender !== APP.name && (message.type === 1 || message.type === 2 || message.type === 3)) {
+                message.type === 2 ? fxsndRoom() : fxsndRecv();
+            }
+            else if(message.sender !== APP.name && (message.type === 5 || message.type === 6)) fxsndSystem();
         }
-        else if(message.sender !== APP.name && (message.type === 5 || message.type === 6)) fxsndSystem();
     }
     catch(ex) {}
 };
@@ -198,6 +202,15 @@ processMessages = function (messages) {
     try { fxProcessMessages(messages); }
     finally { FX_QUIET = false; }
 };
+
+/* the socket listeners were registered at client.js top level with the
+   ORIGINAL function references — rebinding the globals alone leaves
+   socket-delivered messages bypassing the wrappers (probe-found: receive
+   blips never fired). Re-register the wrappers on the socket. */
+APP.socket.off("message", fxProcessMessage);
+APP.socket.on("message", processMessage);
+APP.socket.off("messages", fxProcessMessages);
+APP.socket.on("messages", processMessages);
 
 /* tab switch: glitch the pane */
 var fxSelectTab = selectTab;
