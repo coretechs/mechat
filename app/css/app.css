@@ -527,6 +527,32 @@ input:focus {
     padding: 0.3rem 0;
 }
 
+/* task 21: file transfer — send icon + tx/rx indicators */
+.fileSend {
+    cursor: pointer;
+    color: var(--text-dim);
+    padding-left: 0.5em;
+    font-size: 0.85em;
+}
+.fileSend:hover { color: var(--cyan); text-shadow: 0 0 8px var(--cyan-dim); }
+
+.fileIndTx, .fileIndRx {
+    padding-left: 0.6em;
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+}
+.fileIndTx { color: var(--cyan); }
+.fileIndRx { color: var(--amber); }
+.fileIndDone { color: var(--mint); }
+.fileIndReady {
+    color: var(--mint);
+    cursor: pointer;
+    font-weight: bold;
+    text-shadow: 0 0 8px rgba(5, 255, 161, 0.4);
+    animation: pulse 1.6s ease-in-out infinite;
+}
+
 .listLabel {
     color: var(--text-dim);
     font-size: 0.72rem;

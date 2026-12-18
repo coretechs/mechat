@@ -136,6 +136,18 @@ function updateUsers (users) {
             user.onmouseover = addHover;
             user.onmouseout = removeHover;
             user.onclick = function () { createTab(user.dataset.name, 1, true); };
+
+            /* task 21: send-a-file icon — stopPropagation keeps the row's
+               open-DM click from firing; files.js owns the picker */
+            let send = document.createElement("span");
+            send.className = "fileSend";
+            send.textContent = "⬆";
+            send.title = "send a file to " + name;
+            send.onclick = function (e) {
+                e.stopPropagation();
+                filesPick(user.dataset.name);
+            };
+            user.appendChild(send);
         }
         else user.className = "myUser";
         

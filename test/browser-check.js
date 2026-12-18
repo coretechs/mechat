@@ -653,6 +653,154 @@ async function main () {
             check("B-15: multibyte overflow gets the client byte-cap error", byteCap, "byte cap message");
         }
 
+        /* --- task 21 / wave 6: file transfer --- */
+        {
+            const fsx = require("node:fs");
+            const { createHash: h256 } = require("node:crypto");
+            const TMP = "/tmp/opencode";
+            fsx.mkdirSync(TMP, { recursive: true });
+
+            /* find the rx indicator on a registry row (bob-side helper) */
+            const readyFor = name => `(() => {
+                const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === ${JSON.stringify(name)});
+                return row ? row.parentNode.querySelector(".fileIndRx") : null;
+            })()`;
+
+            /* F-0: the send icon renders on peer rows, not on my own */
+            const iconState = await alice.evaluate(() => JSON.stringify({
+                bob: !!document.querySelector('span[data-name="browser-bob"] .fileSend'),
+                mine: !!document.querySelector('span[data-name="' + APP.name + '"] .fileSend')
+            }));
+            const ics = JSON.parse(iconState);
+            check("F-0: registry rows render the send icon (peers yes, self no)", ics.bob && !ics.mine, iconState);
+
+            /* F-1: the real user path — click the icon, filechooser, send.
+               Receiver: indicator appears, turns ready, click downloads
+               byte-identical file with the unicode filename */
+            const noteContent = Buffer.from("uplink note ✨ — task 21\n".repeat(10));
+            const notePath = TMP + "/task21-note-src.txt";
+            fsx.writeFileSync(notePath, noteContent);
+
+            const [fc] = await Promise.all([
+                alice.waitForEvent("filechooser"),
+                alice.click('span[data-name="browser-bob"] .fileSend')
+            ]);
+            await fc.setFiles(notePath);
+
+            const f1ready = await soft(() => bob.waitForFunction(
+                new Function("return (" + readyFor("browser-alice") + ") && (" + readyFor("browser-alice") + ").classList.contains('fileIndReady')"),
+                null, { timeout: 10000 }));
+            check("F-1: filechooser send → receiver indicator turns ready", f1ready);
+
+            if(f1ready) {
+                const [dl] = await Promise.all([
+                    bob.waitForEvent("download"),
+                    bob.evaluate(src => {
+                        const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                        row.parentNode.querySelector(".fileIndReady").click();
+                    })
+                ]);
+                const dlPath = TMP + "/task21-note-dl.txt";
+                await dl.saveAs(dlPath);
+                const same = fsx.readFileSync(dlPath).equals(noteContent);
+                check("F-1: download is byte-identical, filename preserved",
+                    same && dl.suggestedFilename() === "task21-note-src.txt",
+                    "bytes=" + same + " name=" + dl.suggestedFilename());
+            }
+            else check("F-1: download is byte-identical, filename preserved", false, "indicator never turned ready");
+
+            /* F-2: multi-chunk 700KB random file — 11 chunks through the
+               ack window; hash compared against node's, not the client's */
+            const bigContent = require("node:crypto").randomBytes(700 * 1024);
+            const bigHash = h256("sha256").update(bigContent).digest("hex");
+            await alice.evaluate(b64 => {
+                const bin = atob(b64), bytes = new Uint8Array(bin.length);
+                for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                filesSend("browser-bob", new File([bytes], "quarterly report ✨.bin"));
+            }, bigContent.toString("base64"));
+
+            const f2ready = await soft(() => bob.waitForFunction(
+                title => {
+                    const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                    const ind = row && row.parentNode.querySelector(".fileIndReady");
+                    return ind && ind.title.includes("quarterly");
+                },
+                null, { timeout: 20000 }));
+            check("F-2: 700KB multi-chunk transfer completes", f2ready);
+
+            if(f2ready) {
+                const [dl] = await Promise.all([
+                    bob.waitForEvent("download"),
+                    bob.evaluate(() => {
+                        const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                        row.parentNode.querySelector(".fileIndReady").click();
+                    })
+                ]);
+                const dlPath = TMP + "/task21-big-dl.bin";
+                await dl.saveAs(dlPath);
+                const same = h256("sha256").update(fsx.readFileSync(dlPath)).digest("hex") === bigHash;
+                check("F-2: 700KB download hashes identical (node-computed)",
+                    same && dl.suggestedFilename() === "quarterly report ✨.bin",
+                    "sha256 match=" + same + " name=" + dl.suggestedFilename());
+            }
+            else check("F-2: 700KB download hashes identical (node-computed)", false, "never turned ready");
+
+            /* F-3: tampered chunk fails the MAC and aborts cleanly — bob
+               wraps his own file:chunk listener once (socket.off/on, the
+               fx LESSONS pattern) and flips one hex char of ct */
+            const rxBefore = await bob.evaluate(() => Object.keys(FILES.rx).length);
+            await bob.evaluate(() => {
+                window.__tamperOnce = true;
+                const orig = filesOnChunk;
+                APP.socket.off("file:chunk", orig);
+                APP.socket.on("file:chunk", function (f) {
+                    if(window.__tamperOnce) {
+                        window.__tamperOnce = false;
+                        f.ct = f.ct.slice(0, 20) + (f.ct[20] === "a" ? "b" : "a") + f.ct.slice(21);
+                    }
+                    orig(f);
+                });
+            });
+            const tamperContent = Buffer.from("tamper-me ✨\n".repeat(50));
+            await alice.evaluate(b64 => {
+                const bin = atob(b64), bytes = new Uint8Array(bin.length);
+                for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                filesSend("browser-bob", new File([bytes], "tamper.bin"));
+            }, tamperContent.toString("base64"));
+
+            const f3 = await soft(() => bob.waitForFunction(
+                () => document.getElementById("messages").textContent.includes("failed authentication"), null, { timeout: 10000 }));
+            await new Promise(r => setTimeout(r, 400));
+            const rxAfter = await bob.evaluate(() => Object.keys(FILES.rx).length);
+            /* rxBefore is captured pre-send: the tampered transfer adds one
+               entry and the abort removes it — net zero, no orphan left */
+            check("F-3: tampered chunk fails MAC, transfer aborts", f3 && rxAfter === rxBefore,
+                "authFail=" + f3 + " rxBefore=" + rxBefore + " rxAfter=" + rxAfter);
+
+            /* F-4: recovery — the same send, untampered, completes again */
+            await alice.evaluate(b64 => {
+                const bin = atob(b64), bytes = new Uint8Array(bin.length);
+                for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                filesSend("browser-bob", new File([bytes], "tamper.bin"));
+            }, tamperContent.toString("base64"));
+            const f4 = await soft(() => bob.waitForFunction(
+                () => {
+                    const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                    const ind = row && row.parentNode.querySelector(".fileIndReady");
+                    return ind && ind.title.includes("tamper.bin");
+                }, null, { timeout: 10000 }));
+            check("F-4: resend after abort completes (clean recovery)", f4);
+
+            /* F-5: over-50MB is rejected locally before the wire */
+            await alice.evaluate(() => filesSend("browser-bob", {
+                size: FILES.MAX + 1, name: "huge.bin",
+                slice: () => ({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) })
+            }));
+            const f5 = await soft(() => alice.waitForFunction(
+                () => document.getElementById("messages").textContent.includes("can not be larger than 52428800"), null, { timeout: 5000 }));
+            check("F-5: >50MB file gets the local cap error", f5, "cap message seen");
+        }
+
         /* no uncaught page errors */
         check("no uncaught page errors", errors.alice.length === 0 && errors.bob.length === 0,
             "alice: " + JSON.stringify(errors.alice) + " bob: " + JSON.stringify(errors.bob));

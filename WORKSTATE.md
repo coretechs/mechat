@@ -3,13 +3,11 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — task 20 (UI font size +20%) delivered.
-  Gates: **58/58 unit, 37/37 browser** after the CSS change; 32/32 layout
-  probe (geometry/clipping, desktop+mobile); font probe: 16 elements × 2
-  viewports all exactly 1.2000×. Evidence: evidence/task20-fonts.txt
-  (before/after table), task20-fonts-{before,after}.txt, task20-layout.txt,
-  task20-tests.txt; shots: evidence/task20-{desktop,mobile}-{before,after}.png
-  (probe: evidence/fontcheck.js, evidence/fontlayout.js).
+- **Stage:** BOARD CLEAR — task 21 (file transfer) delivered.
+  Gates: **67/67 unit, 45/45 browser** after the final code state; 5/5
+  mobile probe; two consecutive full `npm test` runs green. Evidence:
+  evidence/task21-unit.txt, task21-browser.txt, task21-mobile.txt; shots:
+  evidence/task21-mobile-{alice,bob}.png (probes: evidence/file-mobile.js).
 
 - **Current task:** none in flight.
 
@@ -37,6 +35,14 @@
     mobile media query) scales exactly 1.2×; verified by before/after
     computed-style probe and 32-check layout probe (no overflow, no
     panelHead clipping, chat input roomy post-login).
+  - **21 (file transfer):** ⬆ icon per registry row → file picker → 50MB
+    max → 64KiB chunks streamed through the counter-block cipher (per-chunk
+    HMAC, 16-deep ack window) over relayed file:begin/chunk/ack events.
+    Receiver: MAC-verified buffer, ⬇ indicator beside the sender's name,
+    click to download. New app/js/files.js; server relay + guards +
+    filebegin/filechunk/fileack buckets; ui.js row icon; hidden file
+    input; indicator CSS. Browser F-0…F-5 prove byte-identical E2E
+    downloads (node-hashed), tamper-abort, recovery, and the local cap.
 
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.

@@ -70,7 +70,12 @@ const RATELIMITS = {
     room: { capacity: 10, refillPerSec: 1 / 6 },
     name: { capacity: 5, refillPerSec: 1 / 6 },
     pubkey: { capacity: 5, refillPerSec: 1 / 6 }, /* task 11 / B-20 */
-    roominfo: { capacity: 10, refillPerSec: 1 / 6 } /* task 16 / V-12 */
+    roominfo: { capacity: 10, refillPerSec: 1 / 6 }, /* task 16 / V-12 */
+    /* task 21: file transfer — the server is a dumb relay for the E2E
+       envelopes; these buckets keep a raw client from flooding chunk relays */
+    filebegin: { capacity: 10, refillPerSec: 1 / 6 },
+    filechunk: { capacity: 64, refillPerSec: 100 }, /* ~6.4MB/s at 64KiB chunks */
+    fileack: { capacity: 128, refillPerSec: 150 }
 };
 
 const MAX_SERVER_HISTORY = Number(process.env.MECHAT_MAX_HISTORY) || 500;
@@ -85,6 +90,16 @@ const MAX_ROOMS_PER_SOCKET = Number(process.env.MECHAT_MAX_ROOMS) || 100;
    exactly; the old 16384 (= 8192 bytes) silently rejected multibyte
    messages past ~4K chars. */
 const MAX_MESSAGE_HEX = 32836;
+
+/* task 21: file transfer bounds. 50MB = 800 chunks of 64KiB. The hex caps
+   are derived, not magic: chunk = 2*65536 + 64 hex MAC; meta blob =
+   2*(2-byte frame + 4*128 max UTF-8 bytes per char) + 64 hex MAC. */
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+const FILE_CHUNK_HEX = 65536;
+const MAX_FILE_CHUNK_HEX = 2 * FILE_CHUNK_HEX + 64;
+const MAX_FILE_META_HEX = 2 * (2 + 4 * 128) + 64;
+const MAX_FILE_SENDS_PER_SOCKET = 8;
+const FILE_ID_RE = /^[0-9a-f]{64}$/;
 
 function rateAllowed (socket, kind) {
     let bucket = socket.limits[kind],
@@ -258,6 +273,9 @@ app.locals.main       = fs.readFileSync(__dirname + "/js/client.js") +
                         fs.readFileSync(__dirname + "/js/util.js") +
                         fs.readFileSync(__dirname + "/js/crypto.js") +
                         fs.readFileSync(__dirname + "/js/ui.js") +
+                        /* task 21: file transfer layer (E2E, relayed) —
+                           before fx.js: fx stays last (DG-6) */
+                        fs.readFileSync(__dirname + "/js/files.js") +
                         /* task 19: cyberpunk interface layer (pure fx —
                            appends to the bundle, no server logic) */
                         fs.readFileSync(__dirname + "/js/fx.js");
@@ -309,6 +327,7 @@ io.on("connection", socket => {
     socket.init = true;
     socket.joinedRooms = new Set(); /* task 11 / B-19: socket.io 4 empties
         socket.rooms before disconnect fires — track joins here instead */
+    socket.fileSends = new Map(); /* task 21: id → { size, seq } for in-flight file sends */
     socket.limits = {};
     for(let kind of Object.keys(RATELIMITS)) socket.limits[kind] = { tokens: RATELIMITS[kind].capacity, ts: Date.now() };
     
@@ -526,6 +545,77 @@ io.on("connection", socket => {
         if(s) s.emit("receipt", receipt);
     });
 
+    /* --- task 21: file transfer relay --------------------------------
+       Dumb relay + guards; the envelopes are E2E (the server never sees
+       filenames or plaintext). Strict in-order seq per transfer keeps
+       the per-socket state O(1) and the receiver's seq map tight. */
+
+    socket.on("file:begin", meta => {
+        if(!socketReady(socket)) return;
+        if(!meta || typeof meta !== "object") return;
+        let { to, id, size, blob } = meta;
+
+        if(typeof to !== "string" || !to.length) return;
+        if(typeof id !== "string" || !FILE_ID_RE.test(id)) return;
+        if(!Number.isInteger(size) || size < 0 || size > MAX_FILE_BYTES) return;
+        if(typeof blob !== "string" || blob.length % 2 !== 0 || blob.length > MAX_FILE_META_HEX || !/^[0-9a-f]*$/.test(blob)) return;
+
+        if(socket.fileSends.size >= MAX_FILE_SENDS_PER_SOCKET) {
+            socket.emit("message", createMessage({ type: 4, message: "*** too many concurrent file sends (" + MAX_FILE_SENDS_PER_SOCKET + ") ***" }));
+            return;
+        }
+        if(!rateAllowed(socket, "filebegin")) {
+            socket.emit("message", createMessage({ type: 4, message: "*** starting too many file transfers, slow down ***" }));
+            return;
+        }
+
+        let recipient = getSocketByName(to);
+        if(!recipient) return;
+
+        socket.fileSends.set(id, { size: size, seq: 0 });
+        recipient.emit("file:begin", { from: socket.name, id: id, size: size, blob: blob });
+    });
+
+    socket.on("file:chunk", chunk => {
+        if(!socketReady(socket)) return;
+        if(!chunk || typeof chunk !== "object") return;
+        let { to, id, seq, ct } = chunk;
+
+        if(typeof to !== "string" || !to.length) return;
+        if(typeof id !== "string" || !FILE_ID_RE.test(id)) return;
+        if(!Number.isInteger(seq) || seq < 0) return;
+        if(typeof ct !== "string" || ct.length % 2 !== 0 || ct.length > MAX_FILE_CHUNK_HEX) return;
+
+        if(!rateAllowed(socket, "filechunk")) return; /* silent drop — the sender's stall timer aborts */
+
+        let state = socket.fileSends.get(id);
+        if(!state) return; /* no begin from this socket (or already complete) */
+        if(seq !== state.seq) return; /* strict in-order — one TCP stream */
+        if(seq * FILE_CHUNK_HEX >= state.size) return; /* past the declared size */
+
+        let recipient = getSocketByName(to);
+        if(!recipient) return;
+
+        state.seq++;
+        recipient.emit("file:chunk", { from: socket.name, id: id, seq: seq, ct: ct });
+
+        if(state.seq >= Math.ceil(state.size / FILE_CHUNK_HEX)) socket.fileSends.delete(id);
+    });
+
+    socket.on("file:ack", ack => {
+        if(!socketReady(socket)) return;
+        if(!ack || typeof ack !== "object") return;
+        let { to, id, seq } = ack;
+
+        if(typeof to !== "string" || !to.length) return;
+        if(typeof id !== "string" || !FILE_ID_RE.test(id)) return;
+        if(!Number.isInteger(seq) || seq < 0) return;
+        if(!rateAllowed(socket, "fileack")) return;
+
+        let s = getSocketByName(to);
+        if(s) s.emit("file:ack", { from: socket.name, id: id, seq: seq });
+    });
+
     socket.on("disconnect", () => {
         console.log("disconnect: " + socket.id);
         if(socket.name) {
@@ -548,6 +638,7 @@ io.on("connection", socket => {
             }
         }
         socket.joinedRooms.clear();
+        socket.fileSends.clear(); /* task 21: in-flight send state dies with the socket */
         broadcastUsers();
         broadcastRooms();
     });

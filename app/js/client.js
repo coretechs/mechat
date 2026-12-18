@@ -361,6 +361,7 @@ const DOM = {
     messages: document.getElementById("messages"),
     userList: document.getElementById("userList"),
     roomList: document.getElementById("roomList"),
+    fileInput: document.getElementById("fileInput"), /* task 21 */
 };
 
 APP.socket.on("connect", connect);

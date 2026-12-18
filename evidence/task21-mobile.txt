@@ -1,0 +1,7 @@
+PASS — mobile: 200KB transfer completes, ready indicator on bob's row
+PASS — mobile: alice no horizontal overflow (scrollW=390)
+PASS — mobile: bob no horizontal overflow (scrollW=390)
+PASS — mobile: send icon visible on rows
+PASS — mobile: indicators render inside the row width ([{"text":"⬇ save 200.0 KB","w":124.96875}])
+
+5/5 mobile file-transfer checks passed

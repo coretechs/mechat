@@ -82,3 +82,22 @@
   element is shown); the task-20 probe "failed" the hidden #chatInputArea
   pre-login and passed it post-login — the app was fine, the probe was
   wrong. Same family as the fxBlip spy lesson: suspect the probe first.
+- [verification] a MAC context keyed on ONE side's variable silently fails
+  on the other → both endpoints in the ctx. Task 21's first cut used
+  `to` (recipient) in the file MAC ctx: the sender computes it, the
+  receiver only has `from` — every begin/chunk failed MAC and vanished
+  with no error anywhere. Rule: a ctx string must be computable
+  identically from both ends' knowns (sender APP.name+peer, receiver
+  from+APP.name).
+- [loop] stream ciphers chunked by offset → the pad slice comes from the
+  OFFSET, not from 0. Task 21's first fileEncrypt padded every chunk from
+  block 0: one pad reused across the whole file (XOR-reuse leak) and the
+  browser gate's byte-compare would have caught it — the protocol tests
+  wouldn't (they never decrypt). Also: pad generation must be push-based;
+  `out = out.concat(block)` in a loop is the task-17 A-1 O(n²) trap again
+  (it hung the first suite run at 64KiB chunks).
+- [verification] test ports drift into stray listeners → park new suite
+  ports OUTSIDE the established cluster (6551-6553/6581/6771-6787), not
+  adjacent to it. Task 21 picked 6552; a leaked listener from an earlier
+  run made `npm test` fail 10/10 of its tests with EADDRINUSE while the
+  file passed standalone. 6593 + two consecutive green runs is the proof.

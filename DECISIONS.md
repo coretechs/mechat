@@ -240,3 +240,13 @@
   font-size declarations: two lines, exactly 1.2× everywhere, and future
   size tweaks live in one place. Probed before/after: 16 elements × 2
   viewports all exactly 1.2000.
+- 2026-12-17 — Task 21: file transfer (50MB max). Server is a dumb relay
+  for file:begin/chunk/ack (stamps `from`, guards, token buckets, strict
+  per-transfer seq, ≤8 concurrent sends/socket); everything else E2E like
+  a DM: same counter-block cipher (H(fileId‖tag‖k‖secret)) with per-chunk
+  HMAC, 64KiB chunks, 16-deep ack window, filename MACed inside the meta
+  blob. New app/js/files.js (before fx.js, DG-6 held); MAC ctx carries
+  BOTH endpoints after the first cut's one-sided `to` mismatched on the
+  receiver. Receiver buffers ≤4 transfers in memory, MAC-verifies before
+  decrypt, clickable ⬇ indicator per row. Stated gaps: memory-only (no
+  resume), no cancel, DM-only, no rx cleanup after download.

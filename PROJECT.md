@@ -26,10 +26,10 @@ below.
 ## Verification
 
 - Tests: `npm test` — node:test suites (`test/*.test.js`), each spawning the
-  real server on its own port (58 tests as of the round-3 cleanup)
+  real server on its own port (67 tests as of task 21, file transfer)
 - Browser: `npm run test:browser` — headless chromium, two+ pages, real
   E2E key exchange, wire-format cross-checks against node:crypto
-  (37 checks)
+  (45 checks as of task 21, file transfer F-0…F-5)
 - CI: `.github/workflows/ci.yml` runs both on push to master
 - Other checks:
   1. Server starts: `node app/server.js` boots and logs `Express server started on port 6543`

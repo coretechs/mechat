@@ -1,0 +1,47 @@
+PASS — alice: name set + E2E keys generated (pubKey 32 bytes)
+PASS — bob: name set + E2E keys generated
+PASS — alice sees bob in users list
+PASS — A-3: /msg to a substring-name recipient delivers the exact body ({"has":true,"corrupt":false})
+PASS — alice: DM tab opened
+PASS — bob receives + decrypts DM
+PASS — alice gets delivery receipt
+PASS — B-1: sent DM + receipt checkmark persist across tab switch ({"text":true,"check":true,"count":1})
+PASS — B-1: duplicate receipts replace the cache entry, never append ({"shape":"array","before":1,"after":1})
+PASS — alice joins room
+PASS — bob joins room
+PASS — room list sorted + rendered, no nulls ({"names":["#aroom","#browserroom"],"sorted":["#aroom","#browserroom"],"rendered":["#aroom","#browserroom"],"ok":true})
+PASS — alice receives room message
+PASS — room message wire format: messageid, no id ({"messageid":"d5a0777010c292b2d6fdef6fec151d05a68b2d729b5204f27f3ea5eba81eff9f"})
+PASS — room message has DOM id on receiver
+PASS — history: room message decrypts from join history
+PASS — B-1: DM XSS payload renders as text ({"asText":true,"elements":0,"fired":false})
+PASS — B-1: room XSS payload renders as text ({"asText":true,"elements":0,"fired":false})
+PASS — B-2: crafted tab name renders as text ({"exists":true,"text":"<svg onload=window.__tabxss=1>","elements":0,"fired":false})
+PASS — B-2: raw-socket markup room name rejected server-side (*** room name can only contain letters, digits, hyphen, underscore, dot, plus and hash characters ***)
+PASS — B-23: /join and /msg with no argument show the error (occurrences: 2)
+PASS — A-2: over-length /join error names the limit, not NaN ({"ok":true,"nan":false})
+PASS — B-3: user rows render node-computed fingerprints ({"expected":["28f0f3e1","cad43288","db3d783e"],"rendered":["28f0f3e1","cad43288","db3d783e"]})
+PASS — B-3: fingerprint stable across reload (bob) and visible to alice ({"bobFpBefore":"28f0f3e1","bobFpAfter":"28f0f3e1","aliceSees":"28f0f3e1"})
+PASS — B-3: TOFU warns on changed fingerprint and corrects cache (warned=true cache=28f0f3e1 real=28f0f3e1)
+PASS — B-3: logout clears identity and restores the name prompt ({"cookie":false,"keys":null,"fp":null,"promptVisible":true})
+PASS — B-3: re-login after logout works with no spurious warning (flow=true delivered=true spuriousWarning=false)
+PASS — B-5: DM secret is HKDF output, not bare sha256(Z) ({"bare":false,"len":64})
+PASS — B-8: cipher round-trip exact (spaces, unicode) (["hello  wire","  spaced  ","   ","héllo → ✓"])
+PASS — B-4: DM wire envelope decrypts under independent node v2 (exact text) ({"hexOk":"bd6c3e91166fb00b4de4def20d5a6c66dc56ea8f84d664526c35d64bab33b833","text":"hello  wire"})
+PASS — C-2: context binding — wrong recipient/type fail the MAC ({"wrongRecipientPasses":false,"wrongTypePasses":false})
+PASS — B-6: pbkdf2Sha256 matches node pbkdf2Sync (50k) (client=e6c37ccbb2f06d1b54315e63f5c05dbd17224ca545ede2757823b0c72e66586b node=e6c37ccbb2f06d1b54315e63f5c05dbd17224ca545ede2757823b0c72e66586b)
+PASS — N-1+B-6: room ct decrypts under PBKDF2(pass, salt) key (node verifies) (salt=9e26e0b9d1083ba44bfc610df3626822 text=secret-room-msg)
+PASS — B-6: password-room history decrypts for a fresh joiner (carol joined #pwroom)
+PASS — B-16: /me is ciphertext on the wire and renders for a peer ({"hex":true,"hasPlaintext":false,"mid":true,"recipient":"#browserroom"} render=true)
+PASS — B-15: multibyte overflow gets the client byte-cap error (byte cap message)
+PASS — F-0: registry rows render the send icon (peers yes, self no) ({"bob":true,"mine":false})
+PASS — F-1: filechooser send → receiver indicator turns ready
+PASS — F-1: download is byte-identical, filename preserved (bytes=true name=task21-note-src.txt)
+PASS — F-2: 700KB multi-chunk transfer completes
+PASS — F-2: 700KB download hashes identical (node-computed) (sha256 match=true name=quarterly report ✨.bin)
+PASS — F-3: tampered chunk fails MAC, transfer aborts (authFail=true rxBefore=2 rxAfter=2)
+PASS — F-4: resend after abort completes (clean recovery)
+PASS — F-5: >50MB file gets the local cap error (cap message seen)
+PASS — no uncaught page errors (alice: [] bob: [])
+
+45/45 browser checks passed
