@@ -3,11 +3,10 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — task 21 (file transfer) delivered.
-  Gates: **67/67 unit, 45/45 browser** after the final code state; 5/5
-  mobile probe; two consecutive full `npm test` runs green. Evidence:
-  evidence/task21-unit.txt, task21-browser.txt, task21-mobile.txt; shots:
-  evidence/task21-mobile-{alice,bob}.png (probes: evidence/file-mobile.js).
+- **Stage:** BOARD CLEAR — task 22 (cancel + indicator cleanup) delivered.
+  Gates: **69/69 unit, 48/48 browser**. Evidence: evidence/task22-unit.txt,
+  task22-browser.txt (F-6/7/8: both-side cancel, download cleanup); debug
+  probe evidence/cancel-probe.js.
 
 - **Current task:** none in flight.
 
@@ -43,6 +42,11 @@
     filebegin/filechunk/fileack buckets; ui.js row icon; hidden file
     input; indicator CSS. Browser F-0…F-5 prove byte-identical E2E
     downloads (node-hashed), tamper-abort, recovery, and the local cap.
+  - **22 (cancel + cleanup):** live indicators click-to-cancel both sides
+    over relayed `file:cancel` (server frees the send slot on cancel);
+    download click drops rx entry + indicator; peer-row-gone drops the
+    transfer on the next render. Browser F-6/F-7/F-8. Remaining v1 gaps:
+    memory-only (no resume), DM-only.
 
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.

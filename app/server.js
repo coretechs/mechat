@@ -75,7 +75,8 @@ const RATELIMITS = {
        envelopes; these buckets keep a raw client from flooding chunk relays */
     filebegin: { capacity: 10, refillPerSec: 1 / 6 },
     filechunk: { capacity: 64, refillPerSec: 100 }, /* ~6.4MB/s at 64KiB chunks */
-    fileack: { capacity: 128, refillPerSec: 150 }
+    fileack: { capacity: 128, refillPerSec: 150 },
+    filecancel: { capacity: 10, refillPerSec: 1 / 6 } /* task 22 */
 };
 
 const MAX_SERVER_HISTORY = Number(process.env.MECHAT_MAX_HISTORY) || 500;
@@ -614,6 +615,23 @@ io.on("connection", socket => {
 
         let s = getSocketByName(to);
         if(s) s.emit("file:ack", { from: socket.name, id: id, seq: seq });
+    });
+
+    socket.on("file:cancel", cancel => {
+        if(!socketReady(socket)) return;
+        if(!cancel || typeof cancel !== "object") return;
+        let { to, id } = cancel;
+
+        if(typeof to !== "string" || !to.length) return;
+        if(typeof id !== "string" || !FILE_ID_RE.test(id)) return;
+        if(!rateAllowed(socket, "filecancel")) return;
+
+        /* free this socket's send slot if it owns the transfer — a cancel
+           releases the 8-concurrent cap immediately */
+        socket.fileSends.delete(id);
+
+        let s = getSocketByName(to);
+        if(s) s.emit("file:cancel", { from: socket.name, id: id });
     });
 
     socket.on("disconnect", () => {

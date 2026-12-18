@@ -64,10 +64,11 @@ const encryptMeta = (name, id, from, to, secret) => {
 function connect (name) {
     return new Promise((res, rej) => {
         const s = io(BASE, { transports: ["websocket"] });
-        s.fileEvents = { begin: [], chunk: [], ack: [], msg: [] };
+        s.fileEvents = { begin: [], chunk: [], ack: [], cancel: [], msg: [] };
         s.on("file:begin", f => s.fileEvents.begin.push(f));
         s.on("file:chunk", f => s.fileEvents.chunk.push(f));
         s.on("file:ack", f => s.fileEvents.ack.push(f));
+        s.on("file:cancel", f => s.fileEvents.cancel.push(f));
         s.on("message", m => s.fileEvents.msg.push(m));
         const done = () => {
             s.emit("set name", name, r => {
@@ -93,7 +94,7 @@ async function sender (tag) {
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const settle = async () => { await wait(300); };
 
-const reset = s => { s.fileEvents = { begin: [], chunk: [], ack: [], msg: [] }; };
+const reset = s => { s.fileEvents = { begin: [], chunk: [], ack: [], cancel: [], msg: [] }; };
 
 before(async () => {
     server = spawn(process.execPath, ["app/server.js"], {
@@ -260,6 +261,45 @@ test("disconnect clears in-flight send state", async () => {
     /* the fresh socket's begin relays — the old socket's 8-entry state died with it */
     const last = bob.fileEvents.begin[bob.fileEvents.begin.length - 1];
     assert.strictEqual(last.id, idHex("dc-new"));
+});
+
+test("cancel relays with from-stamp; garbage is dropped", async () => {
+    const a = await sender("x1");
+    reset(a);
+    const id = idHex("x1");
+
+    bob.emit("file:cancel", { to: "ft-x1", id });
+    bob.emit("file:cancel", null);
+    bob.emit("file:cancel", { to: "ft-x1" });                      /* no id */
+    bob.emit("file:cancel", { to: "ft-x1", id: "x", seq: 0 });     /* bad id */
+    bob.emit("file:cancel", { to: "nobody-here", id: idHex("x2") }); /* unknown recipient */
+    await settle();
+    assert.strictEqual(a.fileEvents.cancel.length, 1);
+    assert.strictEqual(a.fileEvents.cancel[0].from, "ft-bob");
+    assert.strictEqual(a.fileEvents.cancel[0].id, id);
+});
+
+test("cancel frees a send slot (cap release)", async () => {
+    const a = await sender("x2");
+    /* fill the 8-slot cap */
+    for(let i = 0; i < 8; i++) {
+        a.emit("file:begin", { to: "ft-bob", id: idHex("xc" + i), size: 10 * CHUNK, blob: "aa" });
+    }
+    await settle();
+    assert.strictEqual(bob.fileEvents.begin.length, 8);
+
+    /* 9th is capped… */
+    a.emit("file:begin", { to: "ft-bob", id: idHex("xc8"), size: 10 * CHUNK, blob: "aa" });
+    await settle();
+    assert.strictEqual(bob.fileEvents.begin.length, 8, "9th capped");
+
+    /* …cancel one, the slot frees, a new begin relays */
+    a.emit("file:cancel", { to: "ft-bob", id: idHex("xc0") });
+    await settle();
+    a.emit("file:begin", { to: "ft-bob", id: idHex("xc8"), size: 10 * CHUNK, blob: "aa" });
+    await settle();
+    assert.strictEqual(bob.fileEvents.begin.length, 9, "begin relayed after cancel freed the slot");
+    assert.strictEqual(bob.fileEvents.begin[8].id, idHex("xc8"));
 });
 
 test("rate limits: filechunk burst is capped (capacity + small refill)", async () => {

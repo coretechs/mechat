@@ -250,3 +250,9 @@
   receiver. Receiver buffers ≤4 transfers in memory, MAC-verifies before
   decrypt, clickable ⬇ indicator per row. Stated gaps: memory-only (no
   resume), no cancel, DM-only, no rx cleanup after download.
+- 2026-12-17 — Task 22: cancel + indicator cleanup. Live indicators are
+  click-to-cancel on both sides over a relayed `file:cancel` (filecancel
+  bucket; the canceler's server-side send slot frees immediately, so the
+  8-cap releases). Cleanup: download click drops the rx entry + indicator;
+  a transfer whose peer row vanished is dropped on the next users render.
+  Closes two of task 21's stated gaps (cancel, rx cleanup).

@@ -799,6 +799,92 @@ async function main () {
             const f5 = await soft(() => alice.waitForFunction(
                 () => document.getElementById("messages").textContent.includes("can not be larger than 52428800"), null, { timeout: 5000 }));
             check("F-5: >50MB file gets the local cap error", f5, "cap message seen");
+
+            /* F-6: sender cancel — click the live ⬆ indicator mid-transfer;
+               tx dies locally, file:cancel relays, bob's rx entry is dropped
+               (begin-then-cancel order at bob makes the net count exact).
+               20MB on purpose: 320 chunks = ~2.6s past the 64-chunk burst —
+               4MB fit the burst entirely and finished before the click. */
+            const cancelContent = require("node:crypto").randomBytes(20 * 1024 * 1024);
+            const sendCancelMe = () => alice.evaluate(b64 => {
+                const bin = atob(b64), bytes = new Uint8Array(bin.length);
+                for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                filesSend("browser-bob", new File([bytes], "cancel-me.bin"));
+            }, cancelContent.toString("base64"));
+            const rxBefore6 = await bob.evaluate(() => Object.keys(FILES.rx).length);
+            await sendCancelMe();
+            const f6 = await soft(async () => {
+                /* name-keyed, not length-keyed: a prior completed tx may sit
+                   in FILES.tx for its 5s "sent ✓" window (F-4 does) */
+                await alice.waitForFunction(() =>
+                    Object.keys(FILES.tx).some(k => FILES.tx[k].name === "cancel-me.bin"), null, { timeout: 5000 });
+                await alice.evaluate(() => {
+                    const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-bob");
+                    row.parentNode.querySelector(".fileIndTx").click();
+                });
+                await alice.waitForFunction(() =>
+                    !Object.keys(FILES.tx).some(k => FILES.tx[k].name === "cancel-me.bin"), null, { timeout: 5000 });
+            });
+            await new Promise(r => setTimeout(r, 800)); /* let the relayed cancel land at bob */
+            const rxAfter6 = await bob.evaluate(() => Object.keys(FILES.rx).length);
+            const noReady6 = await alice.evaluate(() =>
+                ![...document.querySelectorAll(".fileIndRx, .fileIndTx")].some(e => (e.title || "").includes("cancel-me")));
+            check("F-6: sender cancel kills tx locally and rx at the peer",
+                f6 && rxAfter6 === rxBefore6 && noReady6,
+                "clicked=" + f6 + " rx " + rxBefore6 + "→" + rxAfter6 + " staleIndicator=" + !noReady6);
+
+            /* F-7: receiver cancel — bob clicks the live ⬇ indicator; rx dies
+               locally, the sender's tx aborts via the relayed cancel */
+            await sendCancelMe();
+            const f7 = await soft(async () => {
+                await bob.waitForFunction(() =>
+                    Object.keys(FILES.rx).some(k => FILES.rx[k].name === "cancel-me.bin"), null, { timeout: 5000 });
+                await bob.evaluate(() => {
+                    const id = Object.keys(FILES.rx).find(k => FILES.rx[k].name === "cancel-me.bin");
+                    const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                    row.parentNode.querySelector(".fileIndRx").click();
+                });
+                await bob.waitForFunction(() =>
+                    !Object.keys(FILES.rx).some(k => FILES.rx[k].name === "cancel-me.bin"), null, { timeout: 5000 });
+            });
+            const f7b = await soft(() => alice.waitForFunction(
+                () => !Object.keys(FILES.tx).some(k => FILES.tx[k].name === "cancel-me.bin"), null, { timeout: 5000 }));
+            check("F-7: receiver cancel kills rx locally and tx at the sender", f7 && f7b,
+                "bobClicked=" + f7 + " aliceAborted=" + f7b);
+
+            /* F-8: download cleanup — after the save click the indicator and
+               the rx entry are gone (no stale ⬇), and the bytes still match */
+            const note2 = Buffer.from("cleanup check ✨\n".repeat(8));
+            await alice.evaluate(b64 => {
+                const bin = atob(b64), bytes = new Uint8Array(bin.length);
+                for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                filesSend("browser-bob", new File([bytes], "cleanup.bin"));
+            }, note2.toString("base64"));
+            const f8ready = await soft(() => bob.waitForFunction(() => {
+                const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                const ind = row && row.parentNode.querySelector(".fileIndReady");
+                return ind && ind.title.includes("cleanup.bin");
+            }, null, { timeout: 10000 }));
+            let f8clean = false, f8bytes = false;
+            if(f8ready) {
+                const [dl] = await Promise.all([
+                    bob.waitForEvent("download"),
+                    bob.evaluate(() => {
+                        const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                        row.parentNode.querySelector(".fileIndReady").click();
+                    })
+                ]);
+                const dlPath = TMP + "/task21-cleanup-dl.bin";
+                await dl.saveAs(dlPath);
+                f8bytes = fsx.readFileSync(dlPath).equals(note2);
+                f8clean = await bob.evaluate(() => {
+                    const row = [...DOM.userList.querySelectorAll("span[data-name]")].find(s => s.dataset.name === "browser-alice");
+                    const ind = row && row.parentNode.querySelector(".fileIndRx");
+                    return !ind && !Object.keys(FILES.rx).some(k => FILES.rx[k].name === "cleanup.bin");
+                });
+            }
+            check("F-8: download click cleans indicator + rx entry, bytes intact",
+                f8ready && f8clean && f8bytes, "ready=" + f8ready + " clean=" + f8clean + " bytes=" + f8bytes);
         }
 
         /* no uncaught page errors */

@@ -158,10 +158,22 @@ function filesIndicator (name, cls) {
 }
 
 function filesRenderAll () {
-    /* re-applied after every updateUsers re-render */
+    /* re-applied after every updateUsers re-render. A transfer whose peer
+       row is gone is dropped silently — the row IS the indicator's home,
+       and the peer name is the transfer's route: no row, no transfer. */
     let id;
-    for(id in FILES.tx) filesRenderTx(id);
-    for(id in FILES.rx) filesRenderRx(id);
+    for(id in FILES.tx) {
+        let t = FILES.tx[id];
+        if(!filesRow(t.peer)) {
+            clearTimeout(t.timer);
+            delete FILES.tx[id];
+        }
+        else filesRenderTx(id);
+    }
+    for(id in FILES.rx) {
+        if(!filesRow(FILES.rx[id].from)) delete FILES.rx[id];
+        else filesRenderRx(id);
+    }
 }
 
 function filesRenderTx (id) {
@@ -172,12 +184,18 @@ function filesRenderTx (id) {
     if(t.done) {
         ind.textContent = "⬆ sent ✓";
         ind.className = "fileIndTx fileIndDone";
+        ind.onclick = null;
     }
     else {
         let total = filesChunks(t.size),
             sent = Math.min(t.seq, total);
         ind.textContent = "⬆ " + (total ? Math.floor(sent * 100 / total) : 100) + "%";
         ind.className = "fileIndTx";
+        ind.title = "click to cancel";
+        ind.onclick = function (e) {
+            e.stopPropagation();
+            filesTxCleanup(id, "*** file [" + t.name + "] cancelled ***", true);
+        };
     }
 }
 
@@ -190,15 +208,23 @@ function filesRenderRx (id) {
         ind.textContent = "⬇ save " + filesSize(r.size);
         ind.className = "fileIndRx fileIndReady";
         ind.title = "click to save " + r.name;
+        /* download, then clean up: the entry and the indicator both go —
+           no stale ⬇ next to the name after the save */
         ind.onclick = function (e) {
             e.stopPropagation();
             filesDownload(r);
+            delete FILES.rx[id];
+            filesRemoveIndicators(r.from, "fileIndRx");
         };
     }
     else {
         ind.textContent = "⬇ " + (r.size ? Math.floor(r.received * 100 / r.size) : 100) + "%";
         ind.className = "fileIndRx";
-        ind.onclick = null;
+        ind.title = "click to cancel";
+        ind.onclick = function (e) {
+            e.stopPropagation();
+            filesRxCleanup(id, "*** file [" + r.name + "] from [" + r.from + "] cancelled ***", true);
+        };
     }
 }
 
@@ -313,13 +339,19 @@ function filesTxDone (id) {
     }, 5000);
 }
 
-function filesTxAbort (id, why) {
+function filesTxCleanup (id, why, notify) {
     let t = FILES.tx[id];
     if(!t) return;
     clearTimeout(t.timer);
     delete FILES.tx[id];
     filesRemoveIndicators(t.peer, "fileIndTx");
-    filesStatus(why + " [" + t.peer + "]", 4);
+    /* notify: the peer's rx entry dies on the relayed file:cancel */
+    if(notify) APP.socket.emit("file:cancel", { to: t.peer, id: id });
+    if(why) filesStatus(why + " [" + t.peer + "]", 4);
+}
+
+function filesTxAbort (id, why) {
+    filesTxCleanup(id, why, false);
 }
 
 function filesOnAck (ack) {
@@ -352,12 +384,27 @@ function filesRxComplete (id) {
     filesStatus("⬇ [" + r.name + "] (" + filesSize(r.size) + ") from [" + r.from + "] received — click ⬇ next to their name to save", 5);
 }
 
-function filesRxAbort (id, why) {
+function filesRxCleanup (id, why, notify) {
     let r = FILES.rx[id];
     if(!r) return;
     delete FILES.rx[id];
     filesRemoveIndicators(r.from, "fileIndRx");
-    filesStatus(why + " [" + r.from + "]", 4);
+    if(notify) APP.socket.emit("file:cancel", { to: r.from, id: id });
+    if(why) filesStatus(why + " [" + r.from + "]", 4);
+}
+
+function filesRxAbort (id, why) {
+    filesRxCleanup(id, why, false);
+}
+
+/* task 22: a transfer id is owned by exactly one side as tx and the other
+   as rx — one handler, both maps. Late chunks for a cancelled id fall
+   out of filesOnChunk/filesOnAck (no entry, no action). */
+function filesOnCancel (f) {
+    if(!f || typeof f !== "object") return;
+    if(typeof f.from !== "string" || !FILES_ID_RE.test(f.id)) return;
+    if(FILES.tx[f.id]) filesTxCleanup(f.id, "*** file cancelled by [" + f.from + "] ***", false);
+    else if(FILES.rx[f.id]) filesRxCleanup(f.id, "*** file from [" + f.from + "] cancelled ***", false);
 }
 
 function filesOnBegin (f) {
@@ -427,6 +474,7 @@ function filesOnChunk (f) {
 APP.socket.on("file:begin", filesOnBegin);
 APP.socket.on("file:chunk", filesOnChunk);
 APP.socket.on("file:ack", filesOnAck);
+APP.socket.on("file:cancel", filesOnCancel);
 
 /* indicator re-application: updateUsers is registered on the socket with
    the ORIGINAL reference (client.js top level) — rebind + re-register,

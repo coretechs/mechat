@@ -541,10 +541,13 @@ input:focus {
     font-size: 0.72rem;
     letter-spacing: 0.05em;
     white-space: nowrap;
+    cursor: pointer; /* task 22: live indicators cancel on click */
 }
 .fileIndTx { color: var(--cyan); }
 .fileIndRx { color: var(--amber); }
-.fileIndDone { color: var(--mint); }
+.fileIndTx:hover, .fileIndRx:hover { text-shadow: 0 0 8px currentColor; }
+.fileIndDone { color: var(--mint); cursor: default; }
+.fileIndDone:hover { text-shadow: none; }
 .fileIndReady {
     color: var(--mint);
     cursor: pointer;
