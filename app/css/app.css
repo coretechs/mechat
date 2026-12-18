@@ -1,0 +1,197 @@
+body {
+    background-color: #111111;
+    color: #CCCCCC;
+    font-family: monospace, "Courier New", Courier;
+    padding-left: .5rem;
+    padding-right: .5rem;
+}
+input {
+    color: white;
+    background-color: #333333;
+    border-radius: 2px;
+    border: none;
+    font-size: 1rem;
+}
+label {
+    float: left;
+    padding-right: 0.5rem;
+}
+#chatArea {
+    display: flex;
+    flex-wrap: wrap;
+    padding-top: 1rem;
+    width: 100%;
+}
+#chatText, #chatList {
+    text-align: left;
+    vertical-align: top;
+    padding-bottom: .5rem;
+    height: 60vh;
+}
+#chatText {
+    word-break: break-all;
+    word-wrap: break-word;
+    width: 75%;
+}
+#chatList {    
+    width: 25%;
+}
+#chatInputArea {
+    width: 100%;
+    overflow: hidden;
+}
+#chatInput {
+    height: 2rem;
+    padding: 0.5rem ;
+    width: 100%;
+    border-style: groove;
+    border-color: #CCCCCC;
+    -moz-box-sizing: border-box;
+    -webkit-box-sizing: border-box;
+    box-sizing: border-box;
+    display: block;
+}
+#myName {
+    cursor: pointer;
+}
+#myName, #authCode {
+    color: whitesmoke;
+    font-weight: bold;
+}
+#header {
+    padding-bottom: 1rem;
+}
+#headerLeft {
+    float: left;
+    text-align: left;
+}
+#headerLeft div {
+    overflow: hidden;
+}
+#headerRight {
+    float: right;
+    text-align: right;
+}
+#headerRight a {
+    color: lightsteelblue;
+}
+#connIndicator {
+    padding-left: 5px;
+    padding-right: 5px;
+}
+#serverTab {
+    padding-left: 0px;
+}
+#tabs {
+    color: dimgray;
+    height: 1.4em;
+    border-bottom: 1px solid #666666;
+}
+#tabs .tabName > .inactiveTab, .tabName > .activeTab{
+    font-style: italic;
+}
+#tabs .tabX {
+    padding-right: .5em;
+    cursor: pointer;
+    color: #AC3939;
+}
+#URTitle {
+    color: white;
+    height: 1.4em;
+    border-bottom: 1px solid #666666;
+    font-weight: bold;
+}
+#URListArea {
+    background-color: #333333;
+}
+.activeTab, .inactiveTab {
+    padding-left: .5em;
+    padding-right: .5em;
+}
+.activeTab {
+    color: whitesmoke;
+    font-weight: bold;
+    cursor: default;
+}
+.scroller {
+    overflow-y: scroll;
+    height: calc(100% - 1.4em);
+}
+.disconnected {
+    color: red;
+}
+.connected {
+    color: green;
+}
+.sender {
+    color: whitesmoke;
+}
+.receipt {    padding-right: 5px;
+    color: lightslategray;
+}
+.timestamp {
+    color: gray;
+    font-style: normal;
+}
+.marginLeft {
+    margin-left: 4px;
+}
+.myUser {
+    color: gray;
+}
+/* task 13 / B-3 */
+.fingerprint {
+    color: gray;
+    padding-left: .75em;
+}
+#logout {
+    color: lightsteelblue;
+    padding-left: .75em;
+    font-size: smaller;
+}
+.hover {
+    font-weight: bold;
+    text-decoration: underline;
+    color: white;
+    cursor: pointer;
+}
+.server_msg { 
+    color: gray;
+}
+.send_private_msg {
+    color: olivedrab;
+}
+.recv_private_msg {
+    color: #88A3BF;
+}
+.send_room_msg {
+    color: #C09090;
+}
+.recv_room_msg {
+    color: #CCCCCC;
+}
+.status_msg {
+    color: royalblue;
+    font-style: italic;
+}
+.error_msg {
+    color: red;
+}
+.success_msg {
+    color: green;
+}
+.attention_msg {
+    color: gold;
+}
+.info_msg {
+    color: burlywood;
+}
+@media only screen and (max-width: 640px) {
+    body { font-size: 0.6rem; }
+    input { font-size: 0.6rem; height: 0.6rem;}
+    #chatArea { padding-top: 0.2rem; }
+    #chatList { height: 13vh; max-height: 13vh; width: 100%; order: 1; }
+    #chatText { height: 25vh; max-height: 25vh; width: 100%; order: 2; }
+    #chatInputArea { order: 3; }
+    #chatInput { font-size: 0.7rem; height: 0.7rem; }
+}

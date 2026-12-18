@@ -1,0 +1,80 @@
+✔ B-18: set name without ack callback — name set, broadcast sent, server alive (533.16909ms)
+✔ B-18: join room without ack callback — room joined, notice sent, server alive (499.383884ms)
+✔ B-18: set pubkey without ack callback — key stored, users broadcast, server alive (598.23544ms)
+✔ B-18: leave room without ack callback — room left, notice sent, server alive (505.712372ms)
+✔ B-18: message without recipient / null / no-arg / scalar — dropped, server alive (498.53227ms)
+✔ B-18: non-string room / non-string hash on join and leave — rejected, server alive (500.695046ms)
+✔ B-0a: receipt from unknown sender dropped, server alive; known sender still relayed (510.621664ms)
+✔ B-0b: pubkey matrix — string rejected, all-zero rejected, NaN array rejected, valid accepted (596.646121ms)
+✔ B-19: last member disconnects — room history deleted (debug endpoint) (502.75894ms)
+✔ B-20: set pubkey spam — 30 emits bucketed, users broadcasts coalesced (600.708514ms)
+✖ B-3: server boots with cwd=app/ (package.json read is __dirname-relative) (84.511769ms)
+✔ B-4: rename moves the DM route — old name dead, new name live (1298.174907ms)
+✔ B-5: everyone leaves — messages, hash and salt pruned (debug endpoint) (496.709874ms)
+✖ B-6: type/messageid guards — spoofed class, junk id, cross-branch dropped; valid delivered (99.533095ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 12
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16774.451896
+
+✖ failing tests:
+
+test at test/boundary.test.js:358:1
+✖ B-3: server boots with cwd=app/ (package.json read is __dirname-relative) (84.511769ms)
+  AssertionError [ERR_ASSERTION]: server did not boot from app/ cwd:
+  node:fs:785
+    return binding.open(
+                   ^
+  
+  Error: ENOENT: no such file or directory, open 'package.json'
+      at Object.openSync (node:fs:785:18)
+      at Object.readFileSync (node:fs:631:35)
+      at Object.<anonymous> (/home/daniel/Source/mechat/app/server.js:18:29)
+      at Module._compile (node:internal/modules/cjs/loader:1968:14)
+      at Object..js (node:internal/modules/cjs/loader:2108:10)
+      at Module.load (node:internal/modules/cjs/loader:1690:32)
+      at Module._load (node:internal/modules/cjs/loader:1480:12)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:173:5)
+      at node:internal/main/run_main_module:33:47 {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: 'package.json'
+  }
+  
+  Node.js v26.15.0
+  
+      at TestContext.<anonymous> (/home/daniel/Source/mechat/test/boundary.test.js:377:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/boundary.test.js:446:1
+✖ B-6: type/messageid guards — spoofed class, junk id, cross-branch dropped; valid delivered (99.533095ms)
+  AssertionError [ERR_ASSERTION]: type 9 room message delivered
+  
+  false !== true
+  
+      at TestContext.<anonymous> (/home/daniel/Source/mechat/test/boundary.test.js:458:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

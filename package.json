@@ -1,0 +1,31 @@
+{
+  "name": "mechat.io",
+  "version": "0.0.3",
+  "main": "app/server.js",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "compression": "^1.8.2",
+    "config": "^5.0.1",
+    "express": "^5.3.0",
+    "js-sha256": "^1.1.0",
+    "serve-favicon": "^2.5.1",
+    "socket.io": "^4.8.4"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "test:browser": "node test/browser-check.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:coretechs/mechat"
+  },
+  "author": "coretechs",
+  "license": "MIT",
+  "description": "",
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "socket.io-client": "^4.8.4"
+  }
+}
