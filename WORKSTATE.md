@@ -3,12 +3,13 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — task 19 (cyberpunk UI overhaul) delivered.
-  Gates: **58/58 unit, 37/37 browser** re-run after the final code state;
-  13/13 programmatic UI probe + mobile probe; zero uncaught page errors.
-  Evidence: evidence/task19-unit.txt, evidence/task19-browser.txt,
-  evidence/task19-uicheck.txt (incl. the probe-bug post-mortem), shots:
-  evidence/task19-{boot,alice,bob-dm,mobile}.png.
+- **Stage:** BOARD CLEAR — task 20 (UI font size +20%) delivered.
+  Gates: **58/58 unit, 37/37 browser** after the CSS change; 32/32 layout
+  probe (geometry/clipping, desktop+mobile); font probe: 16 elements × 2
+  viewports all exactly 1.2000×. Evidence: evidence/task20-fonts.txt
+  (before/after table), task20-fonts-{before,after}.txt, task20-layout.txt,
+  task20-tests.txt; shots: evidence/task20-{desktop,mobile}-{before,after}.png
+  (probe: evidence/fontcheck.js, evidence/fontlayout.js).
 
 - **Current task:** none in flight.
 
@@ -31,6 +32,11 @@
     with snd toggle, UTC clock. client.js/ui.js untouched; fx.js hooks by
     rebinding. Server: +1 bundle concat line. Google Fonts link degrades
     to monospace offline.
+  - **20 (font size +20%):** app.css only — `html { font-size: 120% }`
+    root switch + body 15px→18px. Every rem/em font size (desktop and the
+    mobile media query) scales exactly 1.2×; verified by before/after
+    computed-style probe and 32-check layout probe (no overflow, no
+    panelHead clipping, chat input roomy post-login).
 
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.

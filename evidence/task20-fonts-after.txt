@@ -1,0 +1,21 @@
+desktop overflow: scrollWidth=1440 bodyScrollWidth=1440 innerWidth=1440 → OK
+mobile overflow: scrollWidth=390 bodyScrollWidth=390 innerWidth=390 → OK
+
+element | desktop px | mobile px
+--------|------------|----------
+body | 18 | 11.52
+.brandMain | 25.92 | 19.2
+.brandSub | 13.824 | 13.824
+#headerRight | 15.36 | 11.52
+#headerLeft label | 14.4 | 14.4
+#nameInput | 19.2 | 13.44
+#logout | 14.4 | 14.4
+#sndToggle | 13.824 | 13.824
+#connIndicator | 13.44 | 13.44
+.panelHead | 13.056 | 10.56
+#chatInputArea | 18 | 11.52
+#chatInput | 20.16 | 13.44
+#inputPrompt | 18 | 11.52
+#commands | 15.36 | 15.36
+.cmdHead | 13.44 | 13.44
+#fxBootText | 18.24 | 18.24

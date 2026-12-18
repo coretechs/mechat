@@ -26,6 +26,10 @@ html, body {
     height: 100%;
 }
 
+/* Task 20: root font switch — every rem/em size in this file scales ×1.2.
+   The one px font-size (body) is bumped by hand to match. */
+html { font-size: 120%; }
+
 body {
     background-color: var(--bg);
     background-image:
@@ -33,7 +37,7 @@ body {
         radial-gradient(ellipse 60% 40% at 90% 110%, rgba(0, 240, 255, 0.08), transparent);
     color: var(--text);
     font-family: var(--mono);
-    font-size: 15px;
+    font-size: 18px;
     padding: 0 1rem 1rem;
     overflow-x: hidden;
 }

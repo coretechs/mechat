@@ -77,3 +77,8 @@
   call-site-resolved names like sendTo were hooked). Re-register wrappers
   via socket.off/on. The fxBlip spy probe localized it in one run: ctx +
   send path healthy, receive path silent.
+- [verification] a pre-login `hidden` element measures 0×0 → geometry
+  probes must gate box checks on visibility (or assert only when the
+  element is shown); the task-20 probe "failed" the hidden #chatInputArea
+  pre-login and passed it post-login — the app was fine, the probe was
+  wrong. Same family as the fxBlip spy lesson: suspect the probe first.

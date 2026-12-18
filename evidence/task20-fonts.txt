@@ -1,0 +1,22 @@
+TASK 20 — computed font-size, before → after (evidence/fontcheck.js @1440x900 and @390x844)
+
+element | desktop before | desktop after | ratio | mobile before | mobile after | ratio
+--------|----------------|--------------|-------|---------------|--------------|-------
+body | 15 | 18 | 1.2000 | 9.6 | 11.52 | 1.2000
+.brandMain | 21.6 | 25.92 | 1.2000 | 16 | 19.2 | 1.2000
+.brandSub | 11.52 | 13.824 | 1.2000 | 11.52 | 13.824 | 1.2000
+#headerRight | 12.8 | 15.36 | 1.2000 | 9.6 | 11.52 | 1.2000
+#headerLeft label | 12 | 14.4 | 1.2000 | 12 | 14.4 | 1.2000
+#nameInput | 16 | 19.2 | 1.2000 | 11.2 | 13.44 | 1.2000
+#logout | 12 | 14.4 | 1.2000 | 12 | 14.4 | 1.2000
+#sndToggle | 11.52 | 13.824 | 1.2000 | 11.52 | 13.824 | 1.2000
+#connIndicator | 11.2 | 13.44 | 1.2000 | 11.2 | 13.44 | 1.2000
+.panelHead | 10.88 | 13.056 | 1.2000 | 8.8 | 10.56 | 1.2000
+#chatInputArea | 15 | 18 | 1.2000 | 9.6 | 11.52 | 1.2000
+#chatInput | 16.8 | 20.16 | 1.2000 | 11.2 | 13.44 | 1.2000
+#inputPrompt | 15 | 18 | 1.2000 | 9.6 | 11.52 | 1.2000
+#commands | 12.8 | 15.36 | 1.2000 | 12.8 | 15.36 | 1.2000
+.cmdHead | 11.2 | 13.44 | 1.2000 | 11.2 | 13.44 | 1.2000
+#fxBootText | 15.2 | 18.24 | 1.2000 | 15.2 | 18.24 | 1.2000
+
+RESULT: all 16 elements exactly 1.2x on both viewports

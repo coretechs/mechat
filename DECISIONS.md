@@ -233,3 +233,10 @@
   — square wave at 0.03 is nearinaudible. Gates re-run: 58/58 unit,
   37/37 browser; probe shows bob's 520/780Hz receive blips firing,
   ctx running@48k, zero swallowed errors, zero pageerrors.
+- 2026-12-17 — Task 20: UI font size +20% via a single root switch —
+  `html { font-size: 120% }` scales every rem/em rule (desktop and mobile
+  media query together, since mobile sizes are all rem too) plus body's
+  one px size bumped by hand 15→18. Chosen over editing ~20 individual
+  font-size declarations: two lines, exactly 1.2× everywhere, and future
+  size tweaks live in one place. Probed before/after: 16 elements × 2
+  viewports all exactly 1.2000.
