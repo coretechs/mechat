@@ -427,7 +427,7 @@ input:focus {
     box-shadow: inset 0 -2px 0 var(--cyan);
 }
 
-#serverTab { padding-left: 0; }
+#serverTab { padding-left: 0.55em; } /* task 24: was 0 — the text touched the panel border */
 
 #tabs .tabX {
     padding-right: 0.5em;

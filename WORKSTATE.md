@@ -3,10 +3,9 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — task 23 (file buttons) delivered.
-  Gates: 69/69 unit, 48/48 browser, 32/32 layout + 5/5 mobile probes
-  after the restyle. Evidence: evidence/task22-* (F-checks), task21
-  mobile shots (chip text visible in probe output).
+- **Stage:** BOARD CLEAR — task 24 (server tab spacing) delivered.
+  Gates: 2/2 spacing probe (9.9px desktop / 6.3px mobile), 48/48 browser.
+  Evidence: evidence/servertab-probe.js.
 
 - **Current task:** none in flight.
 
@@ -50,6 +49,8 @@
   - **23 (file buttons):** ⬆/⬇ glyphs → labeled chip buttons (`⬆ UL`,
     `⬇ DL 42%`, ready `⬇ DL <size>`): bordered, tinted per state, hover
     glow. Cosmetic + label text only; all flows re-proven.
+  - **24 (server tab spacing):** `#serverTab` padding-left 0 → 0.55em —
+    the "server" text no longer touches the panel border.
 
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.
