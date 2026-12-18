@@ -13,8 +13,17 @@
 | **Round 3** (Review) | 2026-12-17 | 20 findings (A-1..A-7, B-1..B-7, C-1..C-6) | 20 | 0 | `DECISIONS.md` (lines 169-194) |
 | **Round 4** (Deep) | 2026-12-17 | 9 findings (A-1..A-9) | 9 | 0 | `evidence/security-audit-2.md` |
 | **Curve25519 Deep** | 2026-12-17 | 7 findings (L-1..L-4, I-1..I-3) | 1 | 6 | `evidence/curve25519-deep-audit.md` |
+| **Round 5** (Deep, fresh reader) | 2026-12-17 | 10 findings (R5-1..R5-10: 2 Medium availability, 2 Low, 1 Ops, 5 Info) + 8 hypotheses rejected | 0 (reported to decision owner) | 10 | `evidence/security-audit-r5.md` |
 
-**Total:** 79 findings → **69 fixed**, **10 documented as design/hygiene**
+**Total:** 89 findings → **69 fixed**, **20 documented as design/hygiene/ops**
+
+**Round 5 headline (2026-12-17):** R5-1 — `receipt` is the only unthrottled socket
+event (probe: 20000/20000 relayed at ~5k/s to a named victim); R5-2 — no connection
+cap + O(N)-to-O(N) broadcasts (probe: 120 MB serialized per single `users` broadcast
+at N=1000, ~60-120 GB across a teardown burst, 27% of one core sustained). Both are
+availability, closeable with ~3 lines (receipt bucket + size cap in the verified-live
+`allowRequest` hook + `maxHttpBufferSize` 256 KB). Crypto core re-verified clean;
+A-8o origin check confirmed live in installed deps (not dead code).
 
 ---
 
@@ -33,6 +42,18 @@
 | **N-3** | Receipt crash on unknown sender | Guard in receipt handler | 11 |
 | **T-1..T-7** | Server crashes on malformed socket events | Type guards, default `next()` callbacks | 18 |
 | **B-1..B-24** | Various correctness/crash issues | All fixed with tests | 4, 5, 11, 12, 18 |
+
+### 🔶 Round 5 — reported to decision owner (2026-12-17, no fixes contracted yet)
+
+| Finding | Issue | Severity | Fix direction |
+|---------|-------|----------|---------------|
+| **R5-1** | `receipt` event has no rate limit (only unthrottled event) — unbounded relay to a named target | Medium (avail) | receipt token bucket |
+| **R5-2** | No connection cap; users/rooms broadcasts are O(N)×O(N) — 120 MB per broadcast @ N=1000 | Medium (avail) | size cap in `allowRequest` (+ per-IP connect throttle) |
+| **R5-3** | Room name squatting: join-create reserves a name with attacker's hash while connected | Low | identity-before-create or empty-room expiry |
+| **R5-4** | CSP `connect-src ws: wss:` unscoped (any host) | Low | host-templated CSP (with N-6 proxy work) |
+| **R5-5** | History throttle per-IP = shared bucket behind a proxy without trust-proxy | Ops | trust-proxy when N-6 lands |
+| **R5-9** | engine.io 1 MB payload vs ~131 KB protocol max (parse CPU gap) | Low | `maxHttpBufferSize: 256 KB` |
+| R5-6/7/8/10 | Info: bucket-map growth, TOFU auto re-cache poisoning angle, anon `room info`, filecancel bucket < 12 | Info | see `evidence/security-audit-r5.md` |
 
 ### ⚠️ Documented Design Limitations (Not Bugs)
 

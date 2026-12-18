@@ -101,3 +101,10 @@
   adjacent to it. Task 21 picked 6552; a leaked listener from an earlier
   run made `npm test` fail 10/10 of its tests with EADDRINUSE while the
   file passed standalone. 6593 + two consecutive green runs is the proof.
+- [verification] measuring broadcast amplification → read the TRIGGER map
+  first (which events call broadcastUsers/broadcastRooms): set name triggers
+  NEITHER (only set pubkey + disconnect for users, join/leave/pubkey/
+  disconnect for rooms) — the round-5 first probe captured 0-byte payloads
+  and "passed" without measuring anything; the corrected probe (set pubkey,
+  dedicated capture socket) measured 120 KB × N. A probe that reports zero
+  is a probe bug until proven otherwise.

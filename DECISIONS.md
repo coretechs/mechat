@@ -290,3 +290,17 @@
   Test churn: non-hex messageids → mid() hex literals (A-4); the browser
   gate's own "history-msg-1" injection was caught by the new guard mid-run —
   the check proving the check.
+- 2026-12-17 — Security audit round 5 (read-only, user-requested, fresh reader):
+  10 new findings R5-1..R5-10 (evidence/security-audit-r5.md), all probe-verified or
+  inspection-only. Headlines: R5-1 receipt is the only unthrottled socket event
+  (probe: 20000/20000 relayed ~5k/s to a named victim); R5-2 no connection cap +
+  O(N)×O(N) users/rooms broadcasts (probe: 120 MB serialized per users broadcast at
+  N=1000, ~60-120 GB across a teardown burst, 27% of one core sustained); R5-3 room
+  name squatting via join-create; R5-4 CSP ws:/wss: unscoped; R5-5 per-IP history
+  bucket shared behind a proxy; R5-9 engine.io 1MB payload vs ~131KB protocol max.
+  8 hypotheses investigated and rejected — incl. A-8o allowRequest verified LIVE in
+  installed deps (socket.io forwards opts → engine.io build/server.js:172, not dead
+  code) and name-claim TOCTOU (synchronous check-then-set, no await window). Crypto
+  core re-verified clean; vendor pin OK; baseline 78/78 before AND after probing. No
+  fixes contracted — report to decision owner; recommended bundle = receipt bucket +
+  size cap in allowRequest + maxHttpBufferSize 256KB (~3 lines).

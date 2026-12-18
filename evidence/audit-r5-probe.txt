@@ -1,0 +1,37 @@
+=== P1: receipt flood (server 6595) ===
+set name 30x rapid → 2 accepted (bucket capacity 5, as expected when throttled)
+receipts sent: 20000  victim received: 20000  in 4.0s
+→ relay rate 4969/s, throttled? NO — unbounded
+victim processReceipt scan: 500-entry cache, no match: 1.1 µs/receipt
+→ at the observed relay rate, one victim tab burns 0.01 core-seconds per second of wall time (1% of one core)
+
+=== P2: connection flood (server 6596) ===
+connected 300 named sockets in 0.4s (each connect = [name] connected broadcast to all)
+users broadcast payload: 0 bytes → x300 recipients = 0.0 MB per single users broadcast
+rooms broadcast payload: 0 bytes (empty room list)
+churn: 5 × (60 disconnect + 60 reconnect, each with identity) = 600 identity events in 2.7s
+server CPU during churn: 20% of one core
+teardown: all 300 disconnected → 3.0s settle, server CPU 3% of one core during the burst window
+note: every disconnect also ships the full users+rooms list to every remaining socket; payload grows with N, recipients grow with N
+
+=== P3: room squatting (server 6597) ===
+attacker joins NONEXISTENT #squat with arbitrary hash → success: true
+#squat visible in room list? {"room":"#squat","hash":true,"users":["attacker"]}
+victim tries to open #squat (empty-password wire hash) → "*** invalid password for [#squat] ***"
+ANONYMOUS socket (no name) 'room info squat' → salt: f5f7c1f5… (32 hex)
+after squatter leaves, victim's empty-password join → success: true (name released)
+
+=== P9: oversized payload (server 6595) ===
+node JSON.parse of a 1MB field object: 2.0 ms (server pays this per such packet; allowlist drops it AFTER parsing)
+server alive after 1MB packet (HTTP / → 200), packet dropped silently (no such user)
+note: engine.io default maxHttpBufferSize = 1MB — the protocol's real max is ~131KB hex (file chunk); the gap is parseable junk per packet
+
+ALL PROBES DONE
+brought up 1000 named+pubkey sockets in 9.0s; server CPU 27% of one core over the whole phase
+observed users broadcasts: 43 (each = one pubkey-set burst, coalesced 100ms)
+LARGEST users payload: 119891 bytes  →  ×1000 recipients = 119.9 MB serialized per single users broadcast
+largest rooms payload: 2 bytes (no rooms yet)
+churn: 1000 identity events (100 disconnect + 100 reconnect × 5) in 15.5s
+server CPU over churn: 27% of one core  (each disconnect shipped the ~120KB users list to ~1000 remaining sockets)
+teardown: all 1000 disconnected; server CPU 23% of one core over the 5s settle window
+quadratic term: teardown alone ≈ 1000 disconnects × (120091 B × 1000 recipients) ≈ 120.09 GB serialized in the burst

@@ -1,0 +1,15 @@
+✔ V-1: room message with non-string hash (0, null, {}) is dropped, valid still delivered (1212.261768ms)
+✔ V-3: room join cap rejects joins beyond MAX_ROOMS (mini-server, MECHAT_MAX_ROOMS=3) (96.826054ms)
+✔ V-12: room info rate-limited — 20 rapid probes, only the burst yields the salt (6.456045ms)
+✔ A-2: room message relayed and stored with allowlisted fields only (8.721074ms)
+✔ A-2: receipt — routing by sent sender, delivered sender stamped, junk dropped (211.18738ms)
+✔ A-3s: zero-byte file:begin consumes no send slot (210.961358ms)
+✔ A-1: open room under the PBKDF2 constant reports hash:false, password room true (205.90771ms)
+ℹ tests 78
+ℹ suites 0
+ℹ pass 78
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16819.233463

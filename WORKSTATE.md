@@ -3,10 +3,12 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** TASKS 25/26 DELIVERED — audit round 4 fixes shipped.
-  Gates: 78/78 unit, 50/50 browser, audit2-reverify probe green
-  (evidence/audit2-reverify.txt). Report + resolution table:
-  evidence/security-audit-2.md.
+- **Stage:** TASK 27 (security audit round 5, read-only) DELIVERED — report +
+  probe evidence at evidence/security-audit-r5.md (audit-r5-probe*.js/.txt).
+  10 new findings R5-1..R5-10 (2 Medium availability, 2 Low, 1 Ops, 5 Info) +
+  8 hypotheses rejected (incl. A-8o allowRequest verified live in installed
+  deps). Crypto core re-verified clean; vendor pin OK. Gates: 78/78 unit
+  before AND after probing (task27-baseline.txt / task27-postprobe.txt).
 
 - **Current task:** none in flight.
 
@@ -72,4 +74,9 @@
     bypass the fx hooks. Keep fx at the end of the bundle concat.
 
 - **Decisions:** see DECISIONS.md (append-only log, all of them).
-- **Next action:** Board clear. Pick the next task when the user names one.
+- **Next action:** Decision-owner call on round-5 findings (see
+  evidence/security-audit-r5.md §5 for prioritization). Recommended cheap
+  bundle if approved: receipt token bucket (R5-1) + connection-size cap in the
+  live allowRequest hook (R5-2) + maxHttpBufferSize 256KB (R5-9) — ~3 lines.
+  Also on the table: R5-3 room-squat policy, R5-4 host-templated CSP (pairs
+  with N-6 proxy work).
