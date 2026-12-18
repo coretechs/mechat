@@ -1,0 +1,43 @@
+
+> mechat.io@0.0.3 test:browser
+> node test/browser-check.js
+
+PASS — alice: name set + E2E keys generated (pubKey 32 bytes)
+PASS — bob: name set + E2E keys generated
+PASS — alice sees bob in users list
+PASS — A-3: /msg to a substring-name recipient delivers the exact body ({"has":true,"corrupt":false})
+PASS — alice: DM tab opened
+PASS — bob receives + decrypts DM
+PASS — alice gets delivery receipt
+PASS — B-1: sent DM + receipt checkmark persist across tab switch ({"text":true,"check":true,"count":1})
+PASS — B-1: duplicate receipts replace the cache entry, never append ({"shape":"array","before":1,"after":1})
+PASS — alice joins room
+PASS — bob joins room
+PASS — room list sorted + rendered, no nulls ({"names":["#aroom","#browserroom"],"sorted":["#aroom","#browserroom"],"rendered":["#aroom","#browserroom"],"ok":true})
+PASS — alice receives room message
+PASS — room message wire format: messageid, no id ({"messageid":"6d19f9e1f1f20f6c30e02bf07dbc5d218f4e6ff63e7b1a85e51616e33b35ba89"})
+PASS — room message has DOM id on receiver
+PASS — history: room message decrypts from join history
+PASS — B-1: DM XSS payload renders as text ({"asText":true,"elements":0,"fired":false})
+PASS — B-1: room XSS payload renders as text ({"asText":true,"elements":0,"fired":false})
+PASS — B-2: crafted tab name renders as text ({"exists":true,"text":"<svg onload=window.__tabxss=1>","elements":0,"fired":false})
+PASS — B-2: raw-socket markup room name rejected server-side (*** room name can only contain letters, digits, hyphen, underscore, dot, plus and hash characters ***)
+PASS — B-23: /join and /msg with no argument show the error (occurrences: 2)
+PASS — A-2: over-length /join error names the limit, not NaN ({"ok":true,"nan":false})
+PASS — B-3: user rows render node-computed fingerprints ({"expected":["308318b2","3bdfeac1","4a288b07"],"rendered":["308318b2","3bdfeac1","4a288b07"]})
+PASS — B-3: fingerprint stable across reload (bob) and visible to alice ({"bobFpBefore":"3bdfeac1","bobFpAfter":"3bdfeac1","aliceSees":"3bdfeac1"})
+PASS — B-3: TOFU warns on changed fingerprint and corrects cache (warned=true cache=3bdfeac1 real=3bdfeac1)
+PASS — B-3: logout clears identity and restores the name prompt ({"cookie":false,"keys":null,"fp":null,"promptVisible":true})
+PASS — B-3: re-login after logout works with no spurious warning (flow=true delivered=true spuriousWarning=false)
+PASS — B-5: DM secret is HKDF output, not bare sha256(Z) ({"bare":false,"len":64})
+PASS — B-8: cipher round-trip exact (spaces, unicode) (["hello  wire","  spaced  ","   ","héllo → ✓"])
+PASS — B-4: DM wire envelope decrypts under independent node v2 (exact text) ({"hexOk":"018d46d679ec1f8a75280f4a467b59805518f7b2c5b7ed019fc4148144a5b906","text":"hello  wire"})
+PASS — C-2: context binding — wrong recipient/type fail the MAC ({"wrongRecipientPasses":false,"wrongTypePasses":false})
+PASS — B-6: pbkdf2Sha256 matches node pbkdf2Sync (50k) (client=e6c37ccbb2f06d1b54315e63f5c05dbd17224ca545ede2757823b0c72e66586b node=e6c37ccbb2f06d1b54315e63f5c05dbd17224ca545ede2757823b0c72e66586b)
+PASS — N-1+B-6: room ct decrypts under PBKDF2(pass, salt) key (node verifies) (salt=75e28a5c8d45d3c2e5c6d6eec8e0e6f6 text=secret-room-msg)
+PASS — B-6: password-room history decrypts for a fresh joiner (carol joined #pwroom)
+PASS — B-16: /me is ciphertext on the wire and renders for a peer ({"hex":true,"hasPlaintext":false,"mid":true,"recipient":"#browserroom"} render=true)
+PASS — B-15: multibyte overflow gets the client byte-cap error (byte cap message)
+PASS — no uncaught page errors (alice: [] bob: [])
+
+37/37 browser checks passed

@@ -1,0 +1,29 @@
+task 19 — programmatic UI verification probe (playwright, 2 pages, port 6581)
+run: node .uicheck-probe.js (probe copied next to app/ per LESSONS __dirname rule)
+
+PASS — boot overlay typing on load (chars=24)
+PASS — boot skipped + overlay removed
+PASS — fx layers: rain canvas sized+fixed+faint, scanlines fixed+click-through ({"rainSized":true,"rainFixed":true,"rainFaint":true,"scanFixed":true,"scanNoPointer":true,"bodyBg":"rgb(5, 5, 16)","overflowX":true})
+PASS — body dark bg + no horizontal overflow (rgb(5, 5, 16))
+PASS — name set through new header
+PASS — tabs render with active glow underline, firstElementChild is label ({"count":3,"activeText":"ghost-line","activeUnderline":"rgb(0, 240, 255) 0px -2px 0px 0px inset","firstChildLabel":"activeTab"})
+PASS — panes render recv_room + send_priv + recv_priv + status (["send_private_msg","status_msg","recv_private_msg","status_msg","recv_room_msg"])
+PASS — neon colors distinct per message type ({"send_private_msg":"rgb(255, 143, 179)","status_msg":"rgb(176, 38, 255)","recv_private_msg":"rgb(155, 232, 255)","recv_room_msg":"rgb(200, 214, 229)"})
+PASS — scramble converged to exact final text
+PASS — user/room rows render with violet fingerprints ({"userRow":true,"fp":"fb68e651","fpColor":"rgba(176, 38, 255, 0.75)","room":"#nightcity"})
+PASS — input bar visible with neon > prompt + cyan caret ({"visible":true,"prompt":">","promptColor":"rgb(5, 255, 161)","caret":"rgb(0, 240, 255)"})
+PASS — geometry: panels side-by-side, input below ({"noOverlap":true,"listRight":true,"inputBelow":true})
+PASS — header: brand + shadow, live clock, green pulsing conn dot ({"text":"MECHAT.IO","font":"Orbitron, \"Share Tech Mono\", monospace","shadow":"rgb(0, 240, 255) 0px 0px 6px, rgba(0, 240, 255, 0.5) 0px 0px 24px","clock":"00:22:10 utc","conn":"connected","connColor":"rgb(5, 255, 161)"})
+
+13/13 UI checks passed
+
+mobile probe (390x844): {"noOverflow":true,"stacked":true,"order":true,"inputVisible":true}
+
+NOTE — three red runs before the green one were probe bugs, not app
+regressions (per LESSONS "probe the probe"):
+1. self-/msg to the operator's own name produced error_msg (computeSecrets
+   skips self — pre-existing app behavior), and the room message sat in an
+   inactive tab;
+2. /msg switched alice's active tab to the DM pane, hiding recv_room_msg;
+3. the final selectTab("#nightcity") ran before the pane scrape, wiping
+   send_private_msg from view. Final probe reads both panes before moving.

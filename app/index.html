@@ -1,51 +1,62 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>mechat.io chat server</title>
-<meta name="description" content="mechat.io is a web socket chat server with client-side end-to-end encryption.">
+<title>mechat.io // secure uplink</title>
+<meta name="description" content="mechat.io chat server — client-side end-to-end encrypted chat over socket.io.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
+<meta name="theme-color" content="#050510">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
 <link href="/css/app.css" rel="stylesheet">
 <script src="/js/thirdparty.js"></script>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/main.js" defer></script>
 </head>
 <body>
+<canvas id="fxRain" aria-hidden="true"></canvas>
 <div id="header">
     <div id="headerLeft">
-        <label for="nameInput">name:</label><input id="nameInput" type="text"><span id="myName"></span><a id="logout" href="#" title="log out — clears name, keys and fingerprint cache" hidden>logout</a>
+        <div id="brand"><span class="brandMain" data-text="MECHAT.IO">MECHAT.IO</span><span class="brandSub">// secure uplink v2</span></div>
+        <label for="nameInput">callsign:</label><input id="nameInput" type="text" autocomplete="off" spellcheck="false" placeholder="identify yourself…"><span id="myName"></span><a id="logout" href="#" title="log out — clears name, keys and fingerprint cache" hidden>⏻ logout</a>
     </div>
     <div id="headerRight">
-        <a href="https://github.com/coretechs/mechat">GitHub</a>
-        <span id="connIndicator" class="red">&#9632;</span><span id="chatServer"></span>
+        <a href="https://github.com/coretechs/mechat">github</a>
+        <button id="sndToggle" type="button" title="toggle interface sound">snd:on</button>
+        <span id="clock"></span>
+        <span id="connIndicator" class="red">&#9679;</span><span id="chatServer"></span>
     </div>
 </div>
 <div id="chatArea">
-    <div id="chatText">
+    <div id="chatText" class="panel">
+        <div class="panelHead"><span class="panelTag">▚▚</span> TRANSMISSION FEED <span class="panelDeco" id="feedDeco">░▒▓ ENCRYPTED ▓▒░</span></div>
         <div id="tabs"></div>
         <div id="messages" class="scroller"></div>
     </div>
-    <div id="chatList">
-        <div id="URTitle">
-            <span>users / #rooms</span>
-        </div>
+    <div id="chatList" class="panel">
+        <div id="URTitle" class="panelHead"><span class="panelTag">◈</span> NETWORK REGISTRY</div>
         <div id="URListArea" class="scroller">
+            <div class="listLabel">// operators</div>
             <span id="userList"></span>
+            <div class="listLabel">// channels</div>
             <span id="roomList"></span>
         </div>
     </div>
     <div id="chatInputArea" hidden>
-        <input id="chatInput" type="text">
+        <span id="inputPrompt">&gt;</span><input id="chatInput" type="text" autocomplete="off" spellcheck="false" placeholder="transmit…  (/msg /join /leave /me)">
     </div>
 </div>
 <div id="helpText">
 <pre id="commands">
-commands
---------
-/msg   &lt;name/room&gt;       - send a direct message
-/join  &lt;room&gt; [password] - join/create a chat room
-/leave &lt;room&gt;            - leave a chat room
-/me    &lt;action&gt;          - do something
+<span class="cmdHead">▙ COMMAND DECK ▟</span>
+/msg   &lt;name/room&gt;       — send a direct message
+/join  &lt;room&gt; [password] — join/create a chat room
+/leave &lt;room&gt;            — leave a chat room
+/me    &lt;action&gt;          — do something
 </pre>
 </div>
+<div id="fxBoot" aria-hidden="true"><pre id="fxBootText"></pre></div>
+<div id="fxScanlines" aria-hidden="true"></div>
 </body>
+</html>

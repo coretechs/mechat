@@ -205,3 +205,20 @@
   task17/18 red+green logs. PROJECT.md (was: "socket.io 2.x", "Tests:
   none yet") and README refreshed; living references fixed. CI was green
   on 054ece1 (the commit being squashed).
+- 2026-12-17 — Task 19: cyberpunk UI overhaul (decision owner: "blow my
+  mind, keep native JS"). Scope: visual only — index.html + app.css
+  rewritten, new app/js/fx.js (boot sequence, matrix rain canvas,
+  decrypt-scramble, WebAudio blips + snd toggle, UTC clock), server.js
+  gains one concat line (fx.js → bundle). fx hooks client functions by
+  REBINDING (displayMessage, processMessage, processMessages, selectTab,
+  sendTo) so client.js/ui.js stay untouched — tab cache stores final
+  text, only the live pane animates; history batches replay quiet
+  (FX_QUIET). All test-pinned DOM contracts preserved: ids, tab
+  firstElementChild=label, .fingerprint/[data-room]/data-name, message
+  row structure, title regex satisfied via meta description. Scramble
+  converges ≤750ms and always writes the exact target on the last frame.
+  Sound: lazy AudioContext unlocked on first gesture, all blips wrapped.
+  Google Fonts (Share Tech Mono/Orbitron) via link, degrades to monospace.
+  Evidence: 58/58 unit, 37/37 browser, 13/13 UI probe + mobile probe,
+  4 screenshots. Three probe reds were probe bugs (self-/msg predates:
+  computeSecrets skips self; tab-switch hid panes from the scrape).

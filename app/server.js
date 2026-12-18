@@ -257,7 +257,10 @@ app.locals.thirdparty = fs.readFileSync(__dirname + "/js/curve25519.js") +
 app.locals.main       = fs.readFileSync(__dirname + "/js/client.js") +
                         fs.readFileSync(__dirname + "/js/util.js") +
                         fs.readFileSync(__dirname + "/js/crypto.js") +
-                        fs.readFileSync(__dirname + "/js/ui.js");
+                        fs.readFileSync(__dirname + "/js/ui.js") +
+                        /* task 19: cyberpunk interface layer (pure fx —
+                           appends to the bundle, no server logic) */
+                        fs.readFileSync(__dirname + "/js/fx.js");
 
 app.use(favicon(__dirname + "/favicon.ico"));
 app.use("/css", express.static(__dirname + "/css"));
