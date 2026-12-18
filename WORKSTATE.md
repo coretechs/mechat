@@ -3,9 +3,10 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — workspace cleanup delivered.
-  Gates: **58/58 unit, 37/37 browser**; CI green on 054ece1 (Actions API,
-  pre-cleanup). Evidence kept: evidence/task17-unit.txt,
+- **Stage:** BOARD CLEAR — workspace cleanup delivered, CI confirmed.
+  Gates: **58/58 unit, 37/37 browser**; CI green on 1ff1d2e (the squashed
+  commit; Actions API, confirmed post-cleanup — pre-cleanup 054ece1 was
+  green too). Evidence kept: evidence/task17-unit.txt,
   evidence/task17-browser.txt (+ reds task17-browser-red.txt,
   task18-boundary-red.txt), evidence/crypto-audit.md (audit + cross-check
   summary), evidence/curve25519.sha256 (vendored-file pin — the header in
@@ -41,5 +42,3 @@
 
 - **Decisions:** see DECISIONS.md (append-only log, all of them).
 - **Next action:** Board clear. Pick the next task when the user names one.
-  Confirm CI green on the squashed commit (the force push re-triggers the
-  workflow).
