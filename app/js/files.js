@@ -182,14 +182,14 @@ function filesRenderTx (id) {
 
     if(!ind) return;
     if(t.done) {
-        ind.textContent = "⬆ sent ✓";
+        ind.textContent = "⬆ UL ✓";
         ind.className = "fileIndTx fileIndDone";
         ind.onclick = null;
     }
     else {
         let total = filesChunks(t.size),
             sent = Math.min(t.seq, total);
-        ind.textContent = "⬆ " + (total ? Math.floor(sent * 100 / total) : 100) + "%";
+        ind.textContent = "⬆ UL " + (total ? Math.floor(sent * 100 / total) : 100) + "%";
         ind.className = "fileIndTx";
         ind.title = "click to cancel";
         ind.onclick = function (e) {
@@ -205,7 +205,7 @@ function filesRenderRx (id) {
 
     if(!ind) return;
     if(r.blob) {
-        ind.textContent = "⬇ save " + filesSize(r.size);
+        ind.textContent = "⬇ DL " + filesSize(r.size);
         ind.className = "fileIndRx fileIndReady";
         ind.title = "click to save " + r.name;
         /* download, then clean up: the entry and the indicator both go —
@@ -218,7 +218,7 @@ function filesRenderRx (id) {
         };
     }
     else {
-        ind.textContent = "⬇ " + (r.size ? Math.floor(r.received * 100 / r.size) : 100) + "%";
+        ind.textContent = "⬇ DL " + (r.size ? Math.floor(r.received * 100 / r.size) : 100) + "%";
         ind.className = "fileIndRx";
         ind.title = "click to cancel";
         ind.onclick = function (e) {

@@ -3,10 +3,10 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** BOARD CLEAR — task 22 (cancel + indicator cleanup) delivered.
-  Gates: **69/69 unit, 48/48 browser**. Evidence: evidence/task22-unit.txt,
-  task22-browser.txt (F-6/7/8: both-side cancel, download cleanup); debug
-  probe evidence/cancel-probe.js.
+- **Stage:** BOARD CLEAR — task 23 (file buttons) delivered.
+  Gates: 69/69 unit, 48/48 browser, 32/32 layout + 5/5 mobile probes
+  after the restyle. Evidence: evidence/task22-* (F-checks), task21
+  mobile shots (chip text visible in probe output).
 
 - **Current task:** none in flight.
 
@@ -47,6 +47,9 @@
     download click drops rx entry + indicator; peer-row-gone drops the
     transfer on the next render. Browser F-6/F-7/F-8. Remaining v1 gaps:
     memory-only (no resume), DM-only.
+  - **23 (file buttons):** ⬆/⬇ glyphs → labeled chip buttons (`⬆ UL`,
+    `⬇ DL 42%`, ready `⬇ DL <size>`): bordered, tinted per state, hover
+    glow. Cosmetic + label text only; all flows re-proven.
 
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.

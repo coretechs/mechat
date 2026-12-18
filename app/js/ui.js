@@ -141,7 +141,7 @@ function updateUsers (users) {
                open-DM click from firing; files.js owns the picker */
             let send = document.createElement("span");
             send.className = "fileSend";
-            send.textContent = "⬆";
+            send.textContent = "⬆ UL";
             send.title = "send a file to " + name;
             send.onclick = function (e) {
                 e.stopPropagation();
