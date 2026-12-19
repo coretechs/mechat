@@ -702,7 +702,8 @@ input:focus {
     body[data-view="list"] #chatInputArea { display: none; }
     body[data-view="chat"] #chatList { display: none; }
     body[data-view="list"] #chatList { height: 62dvh; max-height: 62dvh; }
-    #userList span, #roomList span { padding: 0.3rem 0; }
+    /* fat tap targets: ~1.7× the old row text, ~42px rows */
+    #userList span[data-name], #roomList span[data-room] { font-size: 1rem; padding: 0.6rem 0; }
     #backToList { display: none; }
     body[data-view="chat"] #backToList {
         display: inline-block; margin-right: 0.5em; padding: 0 0.45em;

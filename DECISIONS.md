@@ -348,3 +348,7 @@
   every server message) to the user-action sites — user/room row taps
   and /join + /msg commands. M-8: re-tapping an existing user re-enters
   chat view. 58/58 browser.
+- 2026-12-19 — Mobile registry tap targets: user/room rows 0.6rem →
+  1rem (19.2px) + 0.6rem vertical padding (~42px rows); fingerprint
+  stays 0.8em-relative, UL chip fixed 0.8rem. Gate M-9 (rows ≥16px).
+  59/59 browser.

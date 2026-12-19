@@ -924,6 +924,9 @@ async function main () {
         check("M-4: after naming, mobile stays on list view (chat hidden)", listView);
         const ovf2 = await mob.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
         check("M-5: still no overflow after naming at 390×844", ovf2);
+        await mob.waitForFunction(() => document.querySelector('#userList span[data-name]'), null, { timeout: 5000 });
+        const rowFs = await mob.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#userList span[data-name]')).fontSize));
+        check("M-9: mobile user rows ≥16px font (fat tap targets)", rowFs >= 16, rowFs + "px");
         /* M-6: tap a user row → chat view + DM tab + usable input */
         await mob.waitForFunction(() => document.querySelector('#userList span[data-name="browser-alice"]'), null, { timeout: 5000 });
         await mob.evaluate(() => document.querySelector('#userList span[data-name="browser-alice"]').click());

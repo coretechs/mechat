@@ -6,8 +6,8 @@
 - **Stage:** TASK 29 (mobile two-view refactor) DELIVERED + fixed — mobile
   lands on the registry list (62dvh); view switch lives at user-action
   sites (row taps, /join, /msg), not createTab (processMessage auto-opens
-  the server tab); `‹ registry` back button; M-4..M-8 gate. 78/78 unit,
-  58/58 browser.
+  the server tab); `‹ registry` back button; M-4..M-9 gate; rows 1rem
+  / ~42px tap targets. 78/78 unit, 59/59 browser.
 
 - **Current task:** none in flight. Round-6 efficiency review (2026-12-18):
   10 findings E-1…E-10 written to TASKS/BACKLOG.md ("OPEN — round 6"
