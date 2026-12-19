@@ -89,6 +89,7 @@ function processCommand (message) {
                 APP.roomPasses[room] = pass;
                 APP.socket.emit("join room", room, APP.roomKeys[room], salt, function (result) {
                     if(result.success) {
+                        setView("chat");
                         createTab(room, 2, true);
                     }
                     processMessage(result.message);
@@ -131,6 +132,7 @@ function processCommand (message) {
 
             if(message.length) {
                 if(getUser(recipient)) {
+                    setView("chat");
                     createTab(recipient, 1, true);
                     let messageId = getMessageId();
                     let m = {
@@ -142,6 +144,7 @@ function processCommand (message) {
                     sendTo(m);
                 }
                 else if(getRoom(recipient)) {
+                    setView("chat");
                     createTab(recipient, 2, true);
                     let messageId = getMessageId();
                     let m = {

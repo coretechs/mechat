@@ -940,6 +940,10 @@ async function main () {
         const backView = await mob.evaluate(() =>
             document.body.dataset.view === "list" && getComputedStyle(document.getElementById("chatText")).display === "none");
         check("M-7: back button returns to list view", backView);
+        /* M-8: re-tapping an existing user's row re-enters chat view */
+        await mob.evaluate(() => document.querySelector('#userList span[data-name="browser-alice"]').click());
+        const reentry = await mob.evaluate(() => document.body.dataset.view === "chat");
+        check("M-8: re-tapping an existing user re-enters chat view", reentry);
         await mob.close();
 
         /* task 25 / A-8c: the name cookie carries SameSite=Lax */

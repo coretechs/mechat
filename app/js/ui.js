@@ -58,7 +58,6 @@ function createTab (name, type, select) {
     t.appendChild(x);
 
     DOM.tabs.appendChild(t);
-    setView("chat");
     if(select) selectTab(name);
 }
 
@@ -136,7 +135,7 @@ function updateUsers (users) {
         if(APP.users[i].name !== APP.name) {
             user.onmouseover = addHover;
             user.onmouseout = removeHover;
-            user.onclick = function () { createTab(user.dataset.name, 1, true); };
+            user.onclick = function () { setView("chat"); createTab(user.dataset.name, 1, true); };
 
             /* task 21: send-a-file icon — stopPropagation keeps the row's
                open-DM click from firing; files.js owns the picker */
@@ -193,6 +192,7 @@ function updateRooms (rooms) {
         r.onmouseover = addHover;
         r.onmouseout = removeHover;
         r.onclick = function () {
+            setView("chat");
             processCommand("/join " + r.dataset.room);
         };
         

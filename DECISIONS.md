@@ -343,3 +343,8 @@
   chat panelHead returns. Driven by `body[data-view]`, inert on desktop.
   Row spans get tap padding. Gate: M-4..M-7 (list default, tap→chat+DM
   tab, back→list). 78/78 unit, 57/57 browser.
+- 2026-12-19 — Task 29 fix: setView("chat") moved out of createTab
+  (processMessage auto-opens the server tab, which flipped the view on
+  every server message) to the user-action sites — user/room row taps
+  and /join + /msg commands. M-8: re-tapping an existing user re-enters
+  chat view. 58/58 browser.

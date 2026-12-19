@@ -3,10 +3,11 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** TASK 29 (mobile two-view refactor) DELIVERED — mobile lands
-  on the registry list (62dvh), tap-a-name → chat view (createTab hook),
-  `‹ registry` back button, tap padding on rows; `body[data-view]` inert
-  on desktop. Gate: M-4..M-7. 78/78 unit, 57/57 browser.
+- **Stage:** TASK 29 (mobile two-view refactor) DELIVERED + fixed — mobile
+  lands on the registry list (62dvh); view switch lives at user-action
+  sites (row taps, /join, /msg), not createTab (processMessage auto-opens
+  the server tab); `‹ registry` back button; M-4..M-8 gate. 78/78 unit,
+  58/58 browser.
 
 - **Current task:** none in flight. Round-6 efficiency review (2026-12-18):
   10 findings E-1…E-10 written to TASKS/BACKLOG.md ("OPEN — round 6"

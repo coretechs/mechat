@@ -1,6 +1,8 @@
 # Task 29 — mobile two-view refactor: registry-first, tap-to-chat
 
-- **Stage:** delivered. 78/78 unit, 57/57 browser (M-1..M-7).
+- **Stage:** delivered + fixed. 78/78 unit, 58/58 browser (M-1..M-8).
+  Fix: setView moved from createTab to user-action sites (processMessage
+  auto-opens the server tab); M-8 covers re-tap re-entry.
 
 ## Goal
 
