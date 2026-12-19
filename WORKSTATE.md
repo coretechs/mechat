@@ -3,13 +3,10 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** TASK 28 (mobile/keyboard one-off cleanup) DELIVERED —
-  viewport zoom lock removed + mobile inputs ≥16px, dd4e394 keyboard
-  preventDefault removed, focus scatter collapsed (fx boot owns startup
-  focus), dvh fallbacks, #chatInput mobile height fixed, sentinel
-  cleanups (getCookie "" / getUser+getRoom null / dead getPubKey gone),
-  blink null guard, mobile gate M-1..M-5 in browser-check, stale stash
-  dropped. Gates: 78/78 unit + 55/55 browser (incl. M-1..M-5).
+- **Stage:** TASK 29 (mobile two-view refactor) DELIVERED — mobile lands
+  on the registry list (62dvh), tap-a-name → chat view (createTab hook),
+  `‹ registry` back button, tap padding on rows; `body[data-view]` inert
+  on desktop. Gate: M-4..M-7. 78/78 unit, 57/57 browser.
 
 - **Current task:** none in flight. Round-6 efficiency review (2026-12-18):
   10 findings E-1…E-10 written to TASKS/BACKLOG.md ("OPEN — round 6"

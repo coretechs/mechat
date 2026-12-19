@@ -357,6 +357,7 @@ const DOM = {
     userList: document.getElementById("userList"),
     roomList: document.getElementById("roomList"),
     fileInput: document.getElementById("fileInput"), /* task 21 */
+    backToList: document.getElementById("backToList"), /* task 29 */
 };
 
 APP.socket.on("connect", connect);
@@ -417,6 +418,9 @@ DOM.chatInput.onkeyup = function (e) {
 DOM.myName.onclick = function (e) {
     toggleName("input");
 };
+
+/* task 29: mobile chat view → back to the registry list */
+DOM.backToList.onclick = function () { setView("list"); };
 
 /* task 13 / B-3 + decision owner: logout clears the whole identity — name
    cookie, stored keys, fingerprint cache — so a fresh login under the same

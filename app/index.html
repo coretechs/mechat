@@ -14,7 +14,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/main.js" defer></script>
 </head>
-<body>
+<body data-view="list">
 <canvas id="fxRain" aria-hidden="true"></canvas>
 <div id="header">
     <div id="headerLeft">
@@ -30,7 +30,7 @@
 </div>
 <div id="chatArea">
     <div id="chatText" class="panel">
-        <div class="panelHead"><span class="panelTag">▚▚</span> TRANSMISSION FEED <span class="panelDeco" id="feedDeco">░▒▓ ENCRYPTED ▓▒░</span></div>
+        <div class="panelHead"><button id="backToList" type="button">‹ registry</button><span class="panelTag">▚▚</span> TRANSMISSION FEED <span class="panelDeco" id="feedDeco">░▒▓ ENCRYPTED ▓▒░</span></div>
         <div id="tabs"></div>
         <div id="messages" class="scroller"></div>
     </div>

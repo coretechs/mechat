@@ -697,6 +697,19 @@ input:focus {
     #chatText { height: 25vh; max-height: 25vh; height: 25dvh; max-height: 25dvh; width: 100%; order: 2; }
     #chatInputArea { order: 3; }
     #chatInput { font-size: 0.85rem; height: 1.6rem; }
+    /* task 29: two-view mobile — land on the registry, tap a name to chat */
+    body[data-view="list"] #chatText,
+    body[data-view="list"] #chatInputArea { display: none; }
+    body[data-view="chat"] #chatList { display: none; }
+    body[data-view="list"] #chatList { height: 62dvh; max-height: 62dvh; }
+    #userList span, #roomList span { padding: 0.3rem 0; }
+    #backToList { display: none; }
+    body[data-view="chat"] #backToList {
+        display: inline-block; margin-right: 0.5em; padding: 0 0.45em;
+        background: transparent; border: 1px solid var(--cyan-dim);
+        border-radius: 3px; color: var(--cyan); font-family: var(--display);
+        font-size: 0.55rem; letter-spacing: 0.15em; cursor: pointer;
+    }
     .panelHead { font-size: 0.55rem; letter-spacing: 0.18em; }
     #helpText { display: none; }
 }

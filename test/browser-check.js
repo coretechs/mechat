@@ -917,13 +917,29 @@ async function main () {
         await mob.fill("#nameInput", "mobile-guy");
         await mob.press("#nameInput", "Enter");
         await mob.waitForFunction(() => APP.name === "mobile-guy", null, { timeout: 5000 });
-        const chatVis = await mob.evaluate(() => {
-            const cs = getComputedStyle(DOM.chatInput);
-            return DOM.chatInputArea.hidden === false && cs.display !== "none" && parseFloat(cs.fontSize) >= 16;
-        });
-        check("M-4: mobile chatInput visible after naming, font ≥16px", chatVis);
+        const listView = await mob.evaluate(() =>
+            document.body.dataset.view === "list" &&
+            getComputedStyle(document.getElementById("chatText")).display === "none" &&
+            getComputedStyle(document.getElementById("chatList")).display !== "none");
+        check("M-4: after naming, mobile stays on list view (chat hidden)", listView);
         const ovf2 = await mob.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
         check("M-5: still no overflow after naming at 390×844", ovf2);
+        /* M-6: tap a user row → chat view + DM tab + usable input */
+        await mob.waitForFunction(() => document.querySelector('#userList span[data-name="browser-alice"]'), null, { timeout: 5000 });
+        await mob.evaluate(() => document.querySelector('#userList span[data-name="browser-alice"]').click());
+        const chatView = await soft(() => mob.waitForFunction(() =>
+            document.body.dataset.view === "chat" &&
+            document.getElementById("browser-alice_tab") &&
+            getComputedStyle(document.getElementById("chatList")).display === "none" &&
+            DOM.chatInputArea.hidden === false &&
+            getComputedStyle(DOM.chatInput).display !== "none" &&
+            parseFloat(getComputedStyle(DOM.chatInput).fontSize) >= 16, null, { timeout: 5000 }));
+        check("M-6: tapping a user row opens chat view + DM tab, input ≥16px", chatView);
+        /* M-7: back button returns to the registry */
+        await mob.click("#backToList");
+        const backView = await mob.evaluate(() =>
+            document.body.dataset.view === "list" && getComputedStyle(document.getElementById("chatText")).display === "none");
+        check("M-7: back button returns to list view", backView);
         await mob.close();
 
         /* task 25 / A-8c: the name cookie carries SameSite=Lax */

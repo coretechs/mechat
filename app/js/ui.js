@@ -58,6 +58,7 @@ function createTab (name, type, select) {
     t.appendChild(x);
 
     DOM.tabs.appendChild(t);
+    setView("chat");
     if(select) selectTab(name);
 }
 
@@ -201,6 +202,10 @@ function updateRooms (rooms) {
         DOM.roomList.appendChild(listitem);
     }
 }
+
+/* task 29: mobile two-view — the data-view attribute is inert on desktop
+   (its rules live in the ≤640px media query); list is the landing view */
+function setView (v) { document.body.dataset.view = v; }
 
 function toggleName (type) {
     if(type === "name" && APP.name.length) {

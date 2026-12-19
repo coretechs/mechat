@@ -337,3 +337,9 @@
   --bg, still dim-family, no clash with --text) + placeholder opacity
   0.8 → 0.9; user call: "dark/dim gray text is too dim". Single variable
   covers every dim site (clock, panelDeco, tabs, server_msg, myUser…).
+- 2026-12-19 — Task 29 (mobile two-view): mobile (≤640px) now lands on
+  the registry list (62dvh) instead of a 13vh strip; tapping a user/room
+  row (createTab) switches to chat view; `‹ registry` back button in the
+  chat panelHead returns. Driven by `body[data-view]`, inert on desktop.
+  Row spans get tap padding. Gate: M-4..M-7 (list default, tap→chat+DM
+  tab, back→list). 78/78 unit, 57/57 browser.
