@@ -902,6 +902,30 @@ async function main () {
                 f8ready && f8clean && f8bytes, "ready=" + f8ready + " clean=" + f8clean + " bytes=" + f8bytes);
         }
 
+        /* task 28: mobile layout gate at 390×844 — the ≤640px media query is
+           now checked by the gate itself, not just ad-hoc evidence scripts */
+        const mob = await browser.newPage();
+        mob.on("pageerror", e => errors.alice.push("mob: " + String(e)));
+        await mob.setViewportSize({ width: 390, height: 844 });
+        await mob.goto(BASE);
+        const vp = await mob.evaluate(() => document.querySelector('meta[name="viewport"]').content);
+        check("M-1: viewport meta no longer locks zoom", !/user-scalable|maximum-scale/.test(vp), vp);
+        const ovf = await mob.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+        check("M-2: no horizontal overflow at 390×844", ovf);
+        const nameFs = await mob.evaluate(() => parseFloat(getComputedStyle(DOM.nameInput).fontSize));
+        check("M-3: mobile nameInput font ≥16px (no focus-zoom needed)", nameFs >= 16, nameFs + "px");
+        await mob.fill("#nameInput", "mobile-guy");
+        await mob.press("#nameInput", "Enter");
+        await mob.waitForFunction(() => APP.name === "mobile-guy", null, { timeout: 5000 });
+        const chatVis = await mob.evaluate(() => {
+            const cs = getComputedStyle(DOM.chatInput);
+            return DOM.chatInputArea.hidden === false && cs.display !== "none" && parseFloat(cs.fontSize) >= 16;
+        });
+        check("M-4: mobile chatInput visible after naming, font ≥16px", chatVis);
+        const ovf2 = await mob.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+        check("M-5: still no overflow after naming at 390×844", ovf2);
+        await mob.close();
+
         /* task 25 / A-8c: the name cookie carries SameSite=Lax */
         const cookies = await alice.context().cookies();
         const nameCookie = cookies.find(c => c.name === "name");

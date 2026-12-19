@@ -5,6 +5,12 @@
 
 > **Next Agent:** See [`AUDIT-INDEX.md`](AUDIT-INDEX.md) for the complete audit history, cross-references, and checklist.
 
+> **Update (2026-12-17, post-audit):** production runs behind **nginx**; TLS
+> terminates there and is **live**. N-6 (plain HTTP) is closed as an
+> implementation item — remaining tail: R5-5 `trust proxy` for the hop
+> (promoted to P1 in TASKS/BACKLOG.md) and prod-side verification of the
+> already-coded Secure-cookie / CSP-wss branches.
+
 ---
 
 ## Quick Takeaways
@@ -38,7 +44,7 @@
 |-------|--------|------------|
 | **No forward secrecy** | Compromised private key decrypts all historical DMs | Documented in DESIGN-NOTES |
 | **No manual key verification** | TOFU cache only; server can MITM | TOFU warnings exist; out-of-band verification recommended |
-| **Plain HTTP** | Network attacker sees ciphertexts, names, pubkeys | TLS recommended for production deployment |
+| **Plain HTTP** | Network attacker sees ciphertexts, names, pubkeys | ~~TLS recommended~~ **Closed:** TLS live at nginx (2026-12-17); tail = R5-5 trust-proxy |
 | **No group AEAD** | Room passwords shared among all members | By design — true E2E for group chat requires complex protocols |
 
 ### ⚠️ Operational Notes
@@ -46,7 +52,7 @@
 1. **Memory-only state** — All room history is in-memory; restart = all history lost
 2. **uncaughtException handler** — Logs and continues; may leave inconsistent state (documented decision)
 3. **Debug endpoint** — `/_debug/state` gated by env var; ensure never enabled in production
-4. **Google Fonts** — Third-party CSS over HTTP; self-hosting recommended for offline capability
+4. **Google Fonts** — Third-party CSS (https); self-hosting recommended for offline capability
 
 ---
 
@@ -65,7 +71,7 @@
 
 ### For Production Deployment
 
-1. **Enable TLS** — Use nginx/Caddy reverse proxy with valid certificate
+1. **Enable TLS** — **Done:** production runs behind nginx, TLS terminated there (2026-12-17); set Express `trust proxy` for the hop (R5-5)
 2. **Monitor rate limits** — Log when buckets exhaust (indicates abuse or bugs)
 3. **Backup server state** — Consider persistent encrypted storage
 4. **Test CSP in report-only mode** — Ensure no false positives before blocking
@@ -97,7 +103,7 @@
 
 | Layer | Coverage | Notes |
 |-------|----------|-------|
-| Transport | 🟡 Partial | E2E encryption strong; TLS recommended |
+| Transport | 🟢 Complete | TLS terminated at nginx (live); R5-5 trust-proxy tail |
 | Socket | 🟢 Complete | Rate limits, validation, allowlists |
 | HTTP | 🟢 Complete | CSP, security headers, input validation |
 | Crypto | 🟢 Complete | Audited, cross-checked, pinned deps |
@@ -112,7 +118,7 @@ The mechat.io codebase represents a **mature, production-ready** secure chat imp
 
 **Security Rating:** 🟢 **Strong** (for intended use case: semi-trusted server, E2E encrypted chat)
 
-**Production Readiness:** 🟡 **Ready with TLS** (deployment requirement)
+**Production Readiness:** 🟢 **Ready** — TLS live at nginx (2026-12-17); R5-5 trust-proxy tail remains
 
 ---
 

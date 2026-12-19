@@ -262,7 +262,7 @@ sendTo = function (message) {
         overlay.classList.add("bootDone");
         setTimeout(function () { if(overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 700);
         fxsndSweep();
-        if(DOM.nameInput) DOM.nameInput.focus();
+        DOM.nameInput.focus();
     }
 
     function type () {

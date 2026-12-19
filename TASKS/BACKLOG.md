@@ -4,11 +4,168 @@
 > IDs referenced `evidence/crypto-audit.md` unless noted (N-* came from the
 > external ogaudit cross-check, probe-verified at delivery; those working
 > logs were retired in the workspace cleanup — crypto-audit.md §8 keeps the
-> cross-check summary). Everything here shipped; the status table is the
-> record. Promote an entry to a task contract (templates/TASK.md) when a
-> new finding reopens one.
+> cross-check summary). Promote an entry to a task contract
+> (templates/TASK.md) when it is scheduled.
 
-## Status — 2026-12-17 (all backlog shipped; Task 16 delivered; round-3 review shipped as Tasks 17–18)
+## OPEN — round 5 (2026-12-17; findings R5-* from evidence/security-audit-r5.md)
+
+### P0 — availability bundle (probe-verified; ~3 lines, one server task)
+
+- **R5-1. Rate-limit `receipt`** — the only socket event with no bucket.
+  Add `receipt: { capacity: 20, refillPerSec: 10 }` (a client emits one per
+  received DM) and enforce in the `socket.on("receipt")` handler, silent-drop
+  shape (file:chunk precedent). Probe: 20000/20000 relayed at ~5k/s today.
+  - Gate: socket test — 500 rapid receipts, only bucket-many reach the
+    target, server + target alive.
+- **R5-2. Cap concurrent connections** — no connection limit exists; every
+    set-pubkey/disconnect ships the O(N) users list to all N sockets (probe:
+    120 MB serialized per broadcast @ N=1000). In the existing (verified-live)
+    `allowRequest` hook: reject with `callback(null, false)` when
+    `io.sockets.sockets.size >= MAX_SOCKETS` (constant, env-overridable like
+    its siblings, default ~500).
+  - Gate: socket test with `MECHAT_MAX_SOCKETS=3` — 4th connect refused,
+    established sockets undisturbed; default-cap test omitted (undrivable).
+- **R5-9. `maxHttpBufferSize: 256 * 1024`** — engine.io default 1 MB vs the
+    ~131 KB protocol max leaves a ~2 ms JSON-parse per junk packet per socket.
+  - Gate: socket test — 300 KB junk packet dropped, 131 KB file:chunk
+    still relays (file-transfer suite covers the real path).
+
+### P1 — decision + cheap
+
+- **R5-3. Room squatting policy (decision owner picks)** — join-create lets a
+    named attacker reserve up to 100 room names/socket with their own hash
+    (probe-verified: locked room appears list-wide, blocks creation until
+    they leave). Options: (a) do nothing (nuisance-level, rate-limited);
+    (b) server-wide room cap (e.g. 500) so squatting can't scale;
+    (c) server-tab system line on room creation (visibility).
+- **R5-4. Host-templated CSP** — `connect-src 'self' ws: wss:` allows
+    WebSocket to any host. Build from `req.headers.host` (the same value
+    A-8o already trusts): `connect-src 'self' ws://<host> wss://<host>`.
+    - Gate: HTTP test — header carries the request host (http + https).
+- **R5-5. `trust proxy` for the nginx hop — PROMOTED from P2 (live in
+    prod today)** — production runs behind **nginx** (TLS terminated there,
+    2026-12-17) and trust-proxy is unset, so `req.ip` is nginx for every
+    request: all users share one 20-burst/1-per-2s history bucket and the
+    A-1 oracle throttle degrades to global. `app.set("trust proxy", 1)` (the
+    single hop); nginx must REPLACE `X-Forwarded-For` (not append, which
+    leaves a spoofable tail); bucket stays keyed on `req.ip`. Document
+    bucket keying either way.
+    - Gate: socket/HTTP test — with XFF from the trusted hop the bucket keys
+      on the forwarded IP; without the header it keys on the socket address.
+
+### P2 — nginx/TLS tail
+
+- **N-6 — CLOSED (2026-12-17, decision owner):** production runs behind
+    **nginx**; TLS terminates there and is **live**. No native
+    `https.createServer` (`ssl/` is gitignored legacy). Remaining is
+    verification, not code (prod-side): the Secure-cookie branch is active
+    under https (task 26 A-8c), the CSP `wss:` path is served, websocket
+    upgrade is proxied. R5-5 moved to P1 (degrades prod today); R5-4 and
+    DG-8 are no longer blocked on it.
+- **DG-8. Self-host fonts** — no longer waits on N-6; the fonts link is
+    already `https://` (no mixed content). Self-host to drop the third-party
+    dependency — schedule when convenient.
+
+### P3 — hardening when touched (unscheduled)
+
+- **R5-8. `socketReady()` on `room info`** — anonymous sockets can probe room
+    existence/salt today; one line closes it (DG-5 family).
+- **R5-10. `filecancel` bucket 10 → 16** — a mass-cancel can emit 12
+  (8 tx + 4 rx); two drops today leak a send slot until disconnect and a
+  peer rx until the 120 s stall. One constant.
+- **R5-6. `historyBuckets` cap** — prune only runs past 1024 entries; add an
+  insertion-time cap (e.g. evict oldest at 4096). Multi-source-IP only.
+- **R5-7. TOFU change policy (behavior change, decision)** — on fingerprint
+    change the client warns once then re-caches the NEW key, letting a
+    name-grabber poison the cache against the real owner. Alternative: keep
+    the old fingerprint until an explicit "trust new key" gesture.
+- **B-2 (deferred by decision owner, round 3)** — computeSecrets ECDH cache;
+    efficiency only, listed for completeness. → Promoted as **E-1** (round 6);
+    ship it only when the decision owner un-defers.
+
+### Design gaps — protocol-scale (not bugs; scheduled only on decision)
+
+- **K-1-low. Low-order-point pubkey rejection** (deferred wave 4) —
+  `validPubKey` rejects only the all-zero point. A first-connection MITM
+  supplying a small-subgroup pubkey makes the "shared secret" a value
+  anyone can compute → those DMs are decryptable by everyone. Needs the
+  curve math on both ends (multiply by cofactor / reject Z ∈ small-subgroup
+  set). **Outranks all round-5 items in crypto severity.**
+- **DG-1. Forward secrecy** — Double Ratchet; 24–36 h, wire change.
+- **DG-4. Replay protection** — a captured (messageid, ct) re-relays and
+  re-decrypts; needs per-conversation sequence/last-id state in the MAC
+  context.
+- **DG-7. Room hash = bearer credential** — TLS (live at nginx, so sniffing
+  needs a MITM position) and a challenge-response history gate are the
+  structural closes.
+- **Receipt authenticity** — receipts are spoofable (documented); MACing
+  them under the conversation secret is a small protocol add if it ever
+  matters beyond the cosmetic ✓.
+
+## OPEN — round 6 efficiency review (2026-12-18; findings E-* from code analysis, NOT probe-verified — probe before contracting, per LESSONS)
+
+### P1 — biggest client-side wins (one task: "client efficiency round 2")
+
+- **E-1. Memoize `computeSecrets` (= promote deferred B-2)** — `ui.js:167`:
+  every users broadcast (fires on every connect/disconnect/pubkey cluster)
+  re-derives curve25519 for ALL users. Cache pubkey-hex per name
+  (`APP.secretsFor`), derive only changed pairs → O(changes). ⚠️ Was
+  explicitly deferred by the decision owner in task 17 — needs un-defer.
+  - Gate: browser check — secret count stable across a no-op users
+    broadcast; spy on curve25519.sharedSecret (0 calls when nothing
+    changed, 1 when a key changes).
+- **E-2. Skip `updateUsers` rebuild when the list is unchanged** —
+  `ui.js:97`: full `innerHTML=""` rebuild + re-fingerprint + TOFU-cache
+  localStorage write on every event. Cheap guard: serialize {name,pubKey}
+  pairs, compare, bail if identical. Kills most rebuilds (users events fire
+  on no-op clusters) and stops resetting row hover state.
+  - Gate: browser check — DOM node identity stable across a duplicate
+    users event; list still rebuilds when it changes.
+- **E-3. Batch history replay rendering** — `client.js:272` + `:197`:
+  joining a 500-message room forces a layout per message
+  (`displayMessage` reads `scrollHeight` each time). Accumulate the batch
+  in a DocumentFragment, one scroll at the end. Must live in
+  processMessage/displayMessage so the fx.js rebind chain (DG-6) survives.
+  - Gate: browser check — 500-message join renders, scroll pinned, fx
+    quiet-replay intact; timing before/after recorded.
+
+### P2 — decision + cheap constants
+
+- **E-4. Cap or paginate the join history payload (decision)** —
+  `server.js:509`: `socket.emit("messages", messages[room])` ships up to
+  500 × 32KB hex ≈ 16MB worst case, decrypted synchronously on the client
+  (one-tick freeze vector). Options: replay only the most recent N (e.g.
+  100), or leave and document. Behavior change — decision owner picks.
+- **E-5. Hoist the months map in `getFormattedUTCTimestamp`** —
+  `util.js:15`: object rebuilt per call, per message, both sides. One line.
+
+### P3 — hex hot paths (separate task, byte-identical proof required)
+
+- **E-6. Lookup-table hex conversion** — `util.js:43` (`byteArrToHex`) +
+  `:56` (`hexToByteArr`): per-byte concat/parseInt. A 256-entry table is
+  output-identical and speeds every cipher path + file transfer (chunks
+  round-trip hex twice per side). util.js is shared with the server →
+  task-17-style byte-identical cipher test gates it.
+- **E-7. `filePad` per-byte parseInt** — `files.js:44`: ~52M parseInts for
+  a 50MB transfer per side. Subsumed by E-6's table (same helper shape);
+  `fileDecrypt`'s re-serialize (`files.js:65`) is inherent to the wire
+  format — note only.
+- **E-8. `padXor` preallocated pad** — `crypto.js:55`: `concat` in a loop
+  still copies per block (better than the old re-parse, task 17 A-1).
+  Prealloc a Uint8Array. Capped at 16KiB messages → low priority.
+- **E-9. Debounce the matrix-rain resize** — `fx.js:49`: resize reallocs
+  the canvas per event. Rare in practice; note-only unless touched anyway.
+
+### Bug-adjacent (fold into the P1 task)
+
+- **E-10. Prune `blinkTab` on closeTab** — `client.js:251`/`:451` +
+  `ui.js:82`: a pending blink for a closed tab throws
+  (`getElementById` → null → `.firstElementChild`) in the 1s interval,
+  forever, once per tick. Delete the key in closeTab (or null-guard).
+  - Gate: browser check — close a tab mid-blink, no console errors over
+    several ticks.
+
+## Status — 2026-12-17 (all entries below shipped; Task 16 delivered; round-3 review shipped as Tasks 17–18)
 
 **Completed entries** (shipped, probe-verified, CI-gated):
 
@@ -34,7 +191,7 @@ decision owner**.
 | --- | --- | --- |
 | **DG-4** | No replay protection | If message integrity beyond MAC is needed |
 | **DG-5** | No failed-join rate limit | If room passwords become real attack surface |
-| **N-6** | No TLS (plain HTTP) | Ops decision (nginx or https.createServer) |
+| **N-6** | No TLS (plain HTTP) | ~~Ops decision~~ **Closed 2026-12-17:** nginx TLS live in prod; tail = R5-5 trust-proxy |
 | **DG-1** | No forward secrecy | If "strangers" feature added (ratchet design) |
 
 ## P0 — Server-killers (remote DoS, probe-verified, one-liners)

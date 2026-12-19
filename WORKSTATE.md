@@ -3,14 +3,17 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** TASK 27 (security audit round 5, read-only) DELIVERED — report +
-  probe evidence at evidence/security-audit-r5.md (audit-r5-probe*.js/.txt).
-  10 new findings R5-1..R5-10 (2 Medium availability, 2 Low, 1 Ops, 5 Info) +
-  8 hypotheses rejected (incl. A-8o allowRequest verified live in installed
-  deps). Crypto core re-verified clean; vendor pin OK. Gates: 78/78 unit
-  before AND after probing (task27-baseline.txt / task27-postprobe.txt).
+- **Stage:** TASK 28 (mobile/keyboard one-off cleanup) DELIVERED —
+  viewport zoom lock removed + mobile inputs ≥16px, dd4e394 keyboard
+  preventDefault removed, focus scatter collapsed (fx boot owns startup
+  focus), dvh fallbacks, #chatInput mobile height fixed, sentinel
+  cleanups (getCookie "" / getUser+getRoom null / dead getPubKey gone),
+  blink null guard, mobile gate M-1..M-5 in browser-check, stale stash
+  dropped. Gates: 78/78 unit + 55/55 browser (incl. M-1..M-5).
 
-- **Current task:** none in flight.
+- **Current task:** none in flight. Round-6 efficiency review (2026-12-18):
+  10 findings E-1…E-10 written to TASKS/BACKLOG.md ("OPEN — round 6"
+  section) — code-analysis only, not probe-verified yet.
 
 - **What shipped:**
   - **1–10:** deps + Node 26, test suite + CI, robustness, room-list,
@@ -60,23 +63,35 @@
   - **DG-5:** No failed-join rate limit — if room passwords become attack surface.
     (Task 25 closed the HTTP half of this: /messages/:room is throttled and
     the wire hash is PBKDF2-based; the socket-side join-probe half remains.)
-  - **N-6:** No TLS (plain HTTP) — ops decision (nginx or https.createServer).
-    (Task 25 made the cookie Secure-flag and the CSP's ws: scheme wait on it.)
+  - **N-6 (CLOSED 2026-12-17):** TLS is live — production runs behind
+    nginx, which terminates TLS; no native https (`ssl/` is legacy). Tail:
+    R5-5 trust-proxy (promoted to P1 — every prod user shares one history
+    bucket today) + prod-side verification of the Secure-cookie / CSP-wss
+    branches (tasks 25/26 coded them waiting on this).
   - **DG-1:** No forward secrecy — if "strangers" feature added (ratchet design).
   - **DG-7 (audit r4 / A-1):** Room-hash gate is still a bearer credential —
     PBKDF2 slows guessing but a strong password sniffer with the salt still
-    cracks offline at PBKDF2 cost; a challenge-response history gate (or TLS,
-    N-6) is the structural close.
-  - **DG-8 (audit r4 / A-8):** Google Fonts CSS over plain HTTP — self-host
-    when N-6 lands (ops choice, deferred by task 26).
+    cracks offline at PBKDF2 cost; TLS (live at nginx, so sniffing needs a
+    MITM position) and a challenge-response history gate are the closes.
+  - **DG-8 (audit r4 / A-8):** Google Fonts CSS is a third-party dependency —
+    self-host when convenient; no longer waits on N-6 (the link is already
+    `https://`, no mixed content under TLS).
   - **DG-6 (task 19):** fx.js monkey-patches by rebinding — a future refactor
     that calls displayMessage internally through a saved reference would
     bypass the fx hooks. Keep fx at the end of the bundle concat.
 
 - **Decisions:** see DECISIONS.md (append-only log, all of them).
-- **Next action:** Decision-owner call on round-5 findings (see
-  evidence/security-audit-r5.md §5 for prioritization). Recommended cheap
-  bundle if approved: receipt token bucket (R5-1) + connection-size cap in the
-  live allowRequest hook (R5-2) + maxHttpBufferSize 256KB (R5-9) — ~3 lines.
-  Also on the table: R5-3 room-squat policy, R5-4 host-templated CSP (pairs
-  with N-6 proxy work).
+- **Next action:** Decision-owner call on round-5 findings. Open backlog
+  written to TASKS/BACKLOG.md ("OPEN — round 5" section, P0–P3 + design
+  gaps); prioritization in evidence/security-audit-r5.md §5. **Also
+  2026-12-18: round-6 efficiency backlog added (TASKS/BACKLOG.md
+  "OPEN — round 6", E-1…E-10) — probe-verify before contracting; E-1
+  needs the B-2 un-defer decision.** Recommended
+  cheap bundle if approved: receipt token bucket (R5-1) + connection-size
+  cap in the live allowRequest hook (R5-2) + maxHttpBufferSize 256KB
+  (R5-9) — ~3 lines, one server task. Also on the table: R5-3 room-squat
+  policy, R5-4 host-templated CSP (unblocked — nginx already live), R5-5
+  `trust proxy` for the nginx hop (promoted to P1 — prod degrades today:
+  all users share one history bucket). Docs update 2026-12-17: production
+  topology recorded (nginx TLS proxy, no native https) in PROJECT.md,
+  WORKSTATE.md, TASKS/BACKLOG.md, DECISIONS.md + the audit docs.

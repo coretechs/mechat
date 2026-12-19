@@ -4,22 +4,15 @@ function getUser (name) {
     for(let i = 0; i < APP.users.length; i++) {
         if(APP.users[i].name === name) return name;
     }
-    return false;
-}
-
-function getPubKey (name) {
-    for(let i = 0; i < APP.users.length; i++) {
-        if(APP.users[i].name === name) return APP.users[i].pubKey;
-    }
-    return false;
+    return null;
 }
 
 function getRoom (room) {
-    if(room.substring(0, 1) !== "#") return false;
+    if(room.substring(0, 1) !== "#") return null;
     for(let i = 0; i < APP.rooms.length; i++) {
         if(APP.rooms[i].room === room) return room;
     }
-    return false;
+    return null;
 }
 
 /* task 13 / B-3: keys persist per name so fingerprints (and the TOFU
@@ -327,8 +320,6 @@ function init () {
     window.onmouseover = function () { APP.blink = false; };
 
     createServerTab();
-    
-    DOM.nameInput.focus();
 }
 
 const APP = {
@@ -395,7 +386,6 @@ DOM.nameInput.onkeyup = function (e) {
     if(this.value.length > APP.maxNameLength) {
         this.value = this.value.slice(0, APP.maxNameLength);
     }
-    e.preventDefault();
 };
 
 DOM.nameInput.onblur = () => {
@@ -451,6 +441,7 @@ setInterval(function () {
     Object.keys(APP.blinkTab).forEach(function (name) {
         if(APP.blinkTab[name] === true) {
             let t = document.getElementById(name + "_tab");
+            if(!t) return;
             t.firstElementChild.style.opacity = 0.5;
             setTimeout(function () {
                 t.firstElementChild.style.opacity = 1;

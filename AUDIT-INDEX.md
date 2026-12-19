@@ -50,8 +50,8 @@ A-8o origin check confirmed live in installed deps (not dead code).
 | **R5-1** | `receipt` event has no rate limit (only unthrottled event) — unbounded relay to a named target | Medium (avail) | receipt token bucket |
 | **R5-2** | No connection cap; users/rooms broadcasts are O(N)×O(N) — 120 MB per broadcast @ N=1000 | Medium (avail) | size cap in `allowRequest` (+ per-IP connect throttle) |
 | **R5-3** | Room name squatting: join-create reserves a name with attacker's hash while connected | Low | identity-before-create or empty-room expiry |
-| **R5-4** | CSP `connect-src ws: wss:` unscoped (any host) | Low | host-templated CSP (with N-6 proxy work) |
-| **R5-5** | History throttle per-IP = shared bucket behind a proxy without trust-proxy | Ops | trust-proxy when N-6 lands |
+| **R5-4** | CSP `connect-src ws: wss:` unscoped (any host) | Low | host-templated CSP (unblocked — nginx already live) |
+| **R5-5** | History throttle per-IP = shared bucket behind a proxy without trust-proxy | Ops | trust-proxy for the nginx hop — **promoted to P1** (nginx live in prod; shared bucket today) |
 | **R5-9** | engine.io 1 MB payload vs ~131 KB protocol max (parse CPU gap) | Low | `maxHttpBufferSize: 256 KB` |
 | R5-6/7/8/10 | Info: bucket-map growth, TOFU auto re-cache poisoning angle, anon `room info`, filecancel bucket < 12 | Info | see `evidence/security-audit-r5.md` |
 
@@ -61,7 +61,7 @@ A-8o origin check confirmed live in installed deps (not dead code).
 |---------|-------|----------|-----------|
 | **K-1** | No public key authentication (TOFU only) | High (design) | Server is key distribution point; TOFU detects changes but not first-connection MITM |
 | **Forward Secrecy** | No ratchet — compromised key decrypts all history | High (design) | Would require Double Ratchet (24-36 hours effort, wire format change) |
-| **N-6** | Plain HTTP transport | Medium (deployment) | TLS recommended for production; E2E encryption still protects message contents |
+| **N-6** | ~~Plain HTTP transport~~ **CLOSED** | ~~Medium (deployment)~~ | TLS live at nginx (2026-12-17); no native https. Tail: R5-5 trust-proxy + prod verification of Secure-cookie/CSP-wss branches |
 | **R-1** | Room hash = bearer credential | Info (design) | Sniffed hash ≡ password; documented trade-off |
 | **L-3** | EC-KCDSA dead code (~200 lines) | Info (hygiene) | Never used; patching would violate vendor pin |
 | **L-4** | Signing scalar computed but discarded | Low (hygiene) | Minor timing leak; unused path |
@@ -165,7 +165,7 @@ A-8o origin check confirmed live in installed deps (not dead code).
 
 | Layer | Coverage | Mitigations |
 |-------|----------|-------------|
-| **Transport** | 🟡 Partial | E2E encryption strong; TLS recommended (N-6) |
+| **Transport** | 🟢 Complete | TLS terminated at nginx (live); trust-proxy keying pending (R5-5) |
 | **Socket** | 🟢 Complete | Rate limits, input validation, field allowlists |
 | **HTTP** | 🟢 Complete | CSP, security headers, input validation |
 | **Crypto** | 🟢 Complete | Audited, cross-checked, pinned dependencies |
@@ -186,9 +186,9 @@ These are **documented limitations**, not bugs requiring fixes:
    - *Mitigation:* TOFU detects key changes; first-connection MITM possible
    - *Status:* High-severity design limitation (K-1)
 
-3. **TLS Deployment** — Plain HTTP transport
-   - *Mitigation:* E2E encryption protects message contents; TLS recommended for production
-   - *Status:* Deployment requirement (N-6)
+3. **TLS Deployment** — ~~Plain HTTP transport~~ **Closed**
+   - *Resolution:* TLS terminated at **nginx** in production (2026-12-17); no native `https.createServer`
+   - *Status:* Closed (N-6); remaining tail = R5-5 `trust proxy` for the hop
 
 4. **Receipt Spoofing** — No cryptographic receipts or sequence numbers
    - *Mitigation:* Server-stamped sender; receipts for UX only
@@ -258,7 +258,7 @@ Before starting any security-related task:
 | **Test Coverage** | 🟢 Strong | 128 automated checks (unit + browser) |
 | **Forward Secrecy** | 🔴 Missing | Documented design gap |
 | **Key Authentication** | 🟡 Partial | TOFU only, no manual verification |
-| **Transport Security** | 🟡 Partial | TLS recommended for production |
+| **Transport Security** | 🟢 Strong | TLS terminated at nginx (live); R5-5 trust-proxy tail |
 | **Overall Posture** | 🟢 Strong | For intended threat model |
 
 ---
@@ -281,6 +281,7 @@ Before starting any security-related task:
 | 2026-12-17 | Initial audit index created | AI Security Specialist |
 | 2026-12-17 | Curve25519 deep audit added | AI Security Specialist |
 | 2026-12-17 | All Tasks 1-26 completed | AI Agent |
+| 2026-12-17 | Prod topology recorded: nginx TLS proxy live (N-6 closed; R5-5 promoted to P1) | AI Agent |
 
 ---
 

@@ -53,7 +53,9 @@ real trade-offs. Do not guess.
   must not be casually removed.
 - **No framework migration** (no React/bundler); keep the no-build, server-side
   JS concatenation model unless the user approves otherwise.
-- Deployment target: mechat.io (`config/prod.json`, ssl/) — keep the config
+- Deployment target: mechat.io — production runs behind **nginx**, which
+  terminates TLS (https is live; no native `https.createServer`, `ssl/` is
+  legacy). Nginx proxies plain HTTP to the app on port 6543; keep the config
   system working.
 
 ## Team tier

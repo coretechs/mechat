@@ -304,3 +304,32 @@
   core re-verified clean; vendor pin OK; baseline 78/78 before AND after probing. No
   fixes contracted — report to decision owner; recommended bundle = receipt bucket +
   size cap in allowRequest + maxHttpBufferSize 256KB (~3 lines).
+- 2026-12-17 — Production topology (decision owner): mechat.io runs behind
+  **nginx**; TLS terminates there and is **live** — no native
+  `https.createServer` (`ssl/` is legacy). N-6 closes as an implementation
+  item; its tail is R5-5 (`trust proxy` for the hop — PROMOTED to P1: nginx
+  is already in prod, so every user shares one history bucket TODAY) and a
+  prod-side verification of the already-coded Secure-cookie / CSP-wss
+  branches. R5-4 (host-templated CSP) and DG-8 (self-host fonts; the link is
+  already `https://`, no mixed content) are no longer blocked on N-6.
+- 2026-12-18 — Round-6 efficiency review (code analysis, not probe-verified):
+  10 findings E-1…E-10 added to TASKS/BACKLOG.md (P1 = client efficiency
+  round 2: E-1 computeSecrets memo — promotes deferred B-2, needs
+  un-defer; E-2 users-list no-op guard; E-3 fragment-batched history
+  replay; P2 = E-4 join-payload cap decision + E-5 months hoist; P3 =
+  E-6/E-7/E-8 hex-table byte-identical bundle; E-10 blinkTab prune is
+  bug-adjacent). E-* items follow the LESSONS rule: probe before
+  contracting.
+- 2026-12-19 — Task 28 (mobile/keyboard one-off cleanup): viewport drops
+  `maximum-scale=1, user-scalable=0` (old a93fab6 zoom lock) and mobile
+  inputs go 0.7rem→0.85rem (16.3px ≥16px, so focus-zoom is never needed);
+  the dd4e394 "android+chromium keyboard idiocy" `preventDefault()` in
+  nameInput.onkeyup is removed (keyup is non-cancelable for text
+  insertion; chatInput never had it — asymmetry resolved by deletion);
+  init() no longer focuses nameInput (fx.js boot finish owns startup
+  focus); mobile vh gets dvh fallbacks; #chatInput mobile height
+  0.7rem→1.6rem; getCookie returns "" not 0, getUser/getRoom null not
+  false, dead getPubKey deleted; blink timer guards closed tabs; mobile
+  layout now gated by browser-check M-1..M-5 at 390×844 instead of
+  ad-hoc evidence scripts; stale stash@{0} (task-8 prune, superseded by
+  task 11 / B-19) dropped. Gates: 78/78 unit, 55/55 browser.
