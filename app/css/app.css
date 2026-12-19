@@ -13,7 +13,7 @@
     --mint: #05ffa1;
     --amber: #ffb000;
     --text: #c8d6e5;
-    --text-dim: #5a6b82;
+    --text-dim: #7e90aa;
     --mono: "Share Tech Mono", monospace, "Courier New", Courier;
     --display: "Orbitron", "Share Tech Mono", monospace;
 }
@@ -302,7 +302,7 @@ input {
     outline: none;
     padding: 0.25rem 0.6rem;
 }
-input::placeholder { color: var(--text-dim); opacity: 0.8; }
+input::placeholder { color: var(--text-dim); opacity: 0.9; }
 input:focus {
     border-color: var(--cyan);
     box-shadow: 0 0 14px rgba(0, 240, 255, 0.25), inset 0 0 8px rgba(0, 240, 255, 0.06);

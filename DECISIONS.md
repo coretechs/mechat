@@ -333,3 +333,7 @@
   layout now gated by browser-check M-1..M-5 at 390×844 instead of
   ad-hoc evidence scripts; stale stash@{0} (task-8 prune, superseded by
   task 11 / B-19) dropped. Gates: 78/78 unit, 55/55 browser.
+- 2026-12-19 — Dim-text pass: --text-dim #5a6b82 → #7e90aa (~5.9:1 on
+  --bg, still dim-family, no clash with --text) + placeholder opacity
+  0.8 → 0.9; user call: "dark/dim gray text is too dim". Single variable
+  covers every dim site (clock, panelDeco, tabs, server_msg, myUser…).
