@@ -902,6 +902,12 @@ async function main () {
                 f8ready && f8clean && f8bytes, "ready=" + f8ready + " clean=" + f8clean + " bytes=" + f8bytes);
         }
 
+        /* task 30: the ‹ registry back button is mobile-only — desktop must
+           never show it (red before: the display:none rule lived only inside
+           the ≤640px query, so desktop rendered a default button) */
+        const deskBack = await alice.evaluate(() => getComputedStyle(document.getElementById("backToList")).display);
+        check("D-1: desktop hides the registry back button", deskBack === "none", deskBack);
+
         /* task 28: mobile layout gate at 390×844 — the ≤640px media query is
            now checked by the gate itself, not just ad-hoc evidence scripts */
         const mob = await browser.newPage();

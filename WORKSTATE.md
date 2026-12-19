@@ -3,7 +3,10 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** TASK 29 (mobile two-view refactor) DELIVERED + fixed — mobile
+- **Stage:** TASK 30 (registry toggle mobile-only) DELIVERED — base
+  `#backToList { display: none }` rule moved out of the ≤640px query;
+  gate D-1 (desktop hides button) red-checked. 60/60 browser, unit green.
+  Prior: TASK 29 (mobile two-view refactor) DELIVERED + fixed — mobile
   lands on the registry list (62dvh); view switch lives at user-action
   sites (row taps, /join, /msg), not createTab (processMessage auto-opens
   the server tab); `‹ registry` back button; M-4..M-9 gate; rows 1rem

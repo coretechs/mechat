@@ -352,3 +352,9 @@
   1rem (19.2px) + 0.6rem vertical padding (~42px rows); fingerprint
   stays 0.8em-relative, UL chip fixed 0.8rem. Gate M-9 (rows ≥16px).
   59/59 browser.
+- 2026-12-19 — Task 30: `‹ registry` back button is mobile-only. Root
+  cause: its `display:none` rule lived only inside the ≤640px query, so
+  desktop rendered a default button. Moved to a base rule (app.css, next
+  to .panelDeco); the query keeps only the chat-view re-show. Gate D-1
+  (desktop display === none) added; red-checked (inline-block without
+  the rule). 60/60 browser.
