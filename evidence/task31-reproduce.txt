@@ -1,0 +1,16 @@
+[KDF] 20 PBKDF2-50k guesses = 118ms (~169.5/s single-threaded node)
+server up http://localhost:16931
+[P1] same socket, 14 wrong joins: invalid-password,invalid-password,invalid-password,invalid-password,invalid-password,invalid-password,invalid-password,invalid-password,invalid-password,invalid-password,RATELIMIT,RATELIMIT,RATELIMIT,RATELIMIT
+[P1] 4 fresh sockets x 10 wrong joins: 40/40 got 'invalid password' oracle (no global/IP lockout)
+[P2] squat: raw client creates #meetme with arbitrary hash 'deadbeef' -> true
+[P2] legitimate creator with real password -> false *** invalid password for [#meetme] ***
+[P2] #looksopen room-info salt returned to honest joiner: ffffffffffffffffffffffffffffffff (fixed salt would be 00000000000000000000000000000000)
+[P2] honest empty-password join of 'open' room -> false *** invalid password for [#looksopen] ***
+[P2] rooms broadcast for #looksopen: {"room":"#looksopen","hash":false,"users":["squatter"]}
+[P3] create room with hash='' -> true
+[P3] second client joins #emptyhash with hash='' -> true
+[P4] late joiner received history messages: ["secret-1","secret-2"]
+[P4] ex-member re-joins with same hash after leaving -> true (no revocation)
+[P5] 23 rapid /messages/vault?hash=... with rotating X-Forwarded-For: 404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404,404
+[P5] => req.ip is the real peer (no trust proxy): XFF rotation does NOT evade; all local/prod-proxy users share one bucket
+[P5] nonexistent room status: 404 (same 404 as wrong hash on existing room - existence only leaks via rooms broadcast anyway)

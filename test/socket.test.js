@@ -2,15 +2,14 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { createHash, pbkdf2Sync } = require("node:crypto");
-const { startServer, connect, ack, nextEvent, namedClient } = require("./harness");
+const { createHash } = require("node:crypto");
+const { startServer, connect, ack, nextEvent, namedClient, roomVerifier, OPENROOMSALT, OPENROOMHASH } = require("./harness");
 
 const sha256hex = s => createHash("sha256").update(s).digest("hex");
-/* task 25 / A-1: the open-room hash is PBKDF2("", fixed salt "0"x32) — the
-   same constant server.js hardcodes (provenance cross-check lives in
-   security.test.js). Direct-emit joins below carry it like any opaque hash. */
-const OPENROOMSALT = "0".repeat(32);
-const OPENROOMHASH = pbkdf2Sync("", Buffer.from(OPENROOMSALT, "hex"), 50000, 32, "sha256").toString("hex");
+/* task 31: the open-room wire hash is the HKDF verifier of ("", fixed salt
+   "0"x32) — the same constant server.js hardcodes (provenance cross-check
+   lives in security.test.js). Direct-emit joins below carry it like any
+   opaque verifier. */
 /* task 25 / A-4: messageid present ⇒ 64 lowercase hex */
 const mid = s => sha256hex("mid-" + s);
 
@@ -148,6 +147,59 @@ test("room join: create with password hash, wrong password rejected", async () =
 
     alice.close();
     bob.close();
+});
+
+test("task 31: join room rejects malformed (non-64-hex) hashes, creation included", async () => {
+    const alice = await namedClient(server, "badhash-alice");
+    for(let bad of ["", "deadbeef", "A".repeat(64), "g".repeat(64), "a".repeat(63), "a".repeat(65)]) {
+        const r = await ack(alice, "join room", "#badhash-" + bad.length + "-" + (bad === "" ? "empty" : bad.slice(0, 4)), bad);
+        assert.strictEqual(r.success, false, "hash accepted: " + JSON.stringify(bad));
+        assert.match(r.message.message, /invalid room hash/);
+    }
+    /* a well-formed verifier still creates a room */
+    const ok = await ack(alice, "join room", "#badhash-ok", OPENROOMHASH);
+    assert.strictEqual(ok.success, true);
+    alice.close();
+});
+
+test("task 31: OPENROOMHASH creation normalizes the salt to the fixed open salt", async () => {
+    const squatter = await namedClient(server, "openflag-squatter");
+    /* raw-style creation: open verifier + a random salt — pre-fix this
+       advertised hash:false while honest joins derived from that salt failed */
+    const created = await ack(squatter, "join room", "#openflag-salt", OPENROOMHASH, "ffffffffffffffffffffffffffffffff");
+    assert.strictEqual(created.success, true);
+    assert.strictEqual(created.salt, OPENROOMSALT, "open verifier must bind the fixed salt");
+    const info = await ack(squatter, "room info", "#openflag-salt");
+    assert.strictEqual(info.salt, OPENROOMSALT);
+    /* and an honest second joiner (verifier only, like the client) gets in */
+    const honest = await namedClient(server, "openflag-honest");
+    const joined = await ack(honest, "join room", "#openflag-salt", OPENROOMHASH);
+    assert.strictEqual(joined.success, true);
+    squatter.close();
+    honest.close();
+});
+
+test("task 31: failed joins throttled per room — fresh sockets buy no fresh burst", async () => {
+    const creator = await namedClient(server, "failjoin-creator");
+    const created = await ack(creator, "join room", "#failjoin", roomVerifier("right-pass", OPENROOMSALT));
+    assert.strictEqual(created.success, true);
+
+    /* 15 fresh named sockets, one wrong guess each — the per-socket `room`
+       bucket never binds (each socket is fresh), so only the per-room
+       failed-join bucket (capacity 10) can stop the oracle */
+    let oracle = 0, limited = 0;
+    for(let i = 0; i < 15; i++) {
+        const s = await namedClient(server, "failjoin-" + i);
+        const r = await ack(s, "join room", "#failjoin", sha256hex("guess-" + i));
+        if(/invalid password/.test(r.message.message)) oracle++;
+        else if(/too many failed joins/.test(r.message.message)) limited++;
+        else assert.fail("unexpected reply: " + r.message.message);
+        s.close();
+    }
+    assert.strictEqual(oracle, 10, "expected exactly the burst of 10 oracle replies, got " + oracle);
+    assert.strictEqual(limited, 5, "expected 5 throttled replies, got " + limited);
+
+    creator.close();
 });
 
 test("room join: name over 20 characters rejected", async () => {
@@ -750,7 +802,7 @@ test("A-3s: zero-byte file:begin consumes no send slot", async () => {
     bob.close();
 });
 
-test("A-1: open room under the PBKDF2 constant reports hash:false, password room true", async () => {
+test("A-1/task31: open room under the verifier constant reports hash:false, password room true", async () => {
     const alice = await namedClient(server, "of-a");
 
     const roomsP = nextEvent(alice, "rooms");
@@ -759,7 +811,7 @@ test("A-1: open room under the PBKDF2 constant reports hash:false, password room
     assert.strictEqual(rooms[0].hash, false, "PBKDF2-constant open room should report false");
 
     const roomsP2 = nextEvent(alice, "rooms");
-    const pwKey = pbkdf2Sync("pw", Buffer.from(OPENROOMSALT, "hex"), 50000, 32, "sha256").toString("hex");
+    const pwKey = roomVerifier("pw", OPENROOMSALT);
     await ack(alice, "join room", "#lockflag", pwKey);
     rooms = (await roomsP2).filter(r => r && r.room === "#lockflag");
     assert.strictEqual(rooms[0].hash, true, "password room should report true");

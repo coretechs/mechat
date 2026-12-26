@@ -76,21 +76,38 @@ function processCommand (message) {
                 return;
             }
             /* task 15 / B-6: ask the server for the room's salt (stored, or
-               null for a room we create), derive the room key SYNCHRONOUSLY
-               before the join emit — the server pushes history ahead of the
-               ack, so an async derivation would race it.
+               null for a room we create), derive the room keys
+               SYNCHRONOUSLY before the join emit — the server pushes
+               history ahead of the ack, so an async derivation would race it.
                task 25 / A-1: an open room (no password) we create uses the
-               FIXED salt so the open/locked flag stays a constant; the wire
-               hash is the PBKDF2 room key itself (same value this page
-               decrypts with; the server stays hash-opaque) */
+               FIXED salt so the open/locked flag stays a constant.
+               task 31: deriveRoomKeys splits ONE PBKDF2 master into an
+               encryption key (APP.roomKeys, never transmitted) and a wire
+               verifier (APP.roomVerifiers, sent as `hash`) — the server
+               never receives anything that decrypts room traffic. Keys are
+               set before the ack (history races it) but restored on a
+               failed join, so a wrong-password attempt can't clobber a
+               working room. Plaintext password is not retained (was the
+               dead APP.roomPasses store). */
             APP.socket.emit("room info", room, function (info) {
-                let salt = (info && info.salt) || (pass === "" ? OPENROOMSALT : randomHexSalt());
-                APP.roomKeys[room] = pbkdf2Sha256(pass, salt);
-                APP.roomPasses[room] = pass;
-                APP.socket.emit("join room", room, APP.roomKeys[room], salt, function (result) {
+                let salt = (info && info.salt) || (pass === "" ? OPENROOMSALT : randomHexSalt()),
+                    derived = deriveRoomKeys(pass, salt),
+                    prevKey = APP.roomKeys[room],
+                    prevVerifier = APP.roomVerifiers[room];
+                APP.roomKeys[room] = derived.encKey;
+                APP.roomVerifiers[room] = derived.verifier;
+                APP.socket.emit("join room", room, APP.roomVerifiers[room], salt, function (result) {
                     if(result.success) {
                         setView("chat");
                         createTab(room, 2, true);
+                    }
+                    else if(prevKey === undefined) {
+                        delete APP.roomKeys[room];
+                        delete APP.roomVerifiers[room];
+                    }
+                    else {
+                        APP.roomKeys[room] = prevKey;
+                        APP.roomVerifiers[room] = prevVerifier;
                     }
                     processMessage(result.message);
                 });
@@ -104,7 +121,7 @@ function processCommand (message) {
                 return;
             }
             if(getRoom(room)) {
-                delete APP.roomPasses[room];
+                delete APP.roomVerifiers[room];
                 delete APP.roomKeys[room];
                 delete APP.messages[room];
                 APP.socket.emit("leave room", room, function (result) {
@@ -152,8 +169,8 @@ function processCommand (message) {
                         message: encryptMessage(message, messageId, APP.roomKeys[recipient], recipient, 2),
                         messageid: messageId,
                         recipient: recipient,
-                        /* task 25 / A-1: the room key IS the wire hash now */
-                        hash: APP.roomKeys[recipient]
+                        /* task 31: wire hash is the verifier, not the key */
+                        hash: APP.roomVerifiers[recipient]
                     };
                     sendTo(m);
                 }
@@ -169,9 +186,9 @@ function processCommand (message) {
                     break;
                 }
                 /* task 14 / B-16 + N-5: /me is encrypted like every other
-                   type — room: the room password, DM: the peer secret.
-                   task 25 / A-1: the room branch carries the room key as
-                   the wire hash; DMs carry none (the server ignores it). */
+                   type — room: the room enc key, DM: the peer secret.
+                   task 31: the room branch carries the verifier as the
+                   wire hash; DMs carry none (the server ignores it). */
                 let messageId = getMessageId();
                 /* roomKeys can legitimately hold an open-room key (pass "")
                    — test with !== undefined, not || */
@@ -182,7 +199,7 @@ function processCommand (message) {
                     messageid: messageId,
                     recipient: recipient
                 };
-                if(APP.roomKeys[recipient] !== undefined) m.hash = APP.roomKeys[recipient];
+                if(APP.roomKeys[recipient] !== undefined) m.hash = APP.roomVerifiers[recipient];
                 sendTo(m);
             }
             break;
@@ -341,7 +358,7 @@ const APP = {
     blink: false,
     blinkTab: {},
     messages: {},
-    roomPasses: {},
+    roomVerifiers: {}, /* task 31: wire-only verifiers; APP.roomKeys holds enc keys */
     roomKeys: {},
     keys: {},
     secrets: {}

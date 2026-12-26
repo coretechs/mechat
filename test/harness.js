@@ -7,6 +7,27 @@
 
 const { spawn } = require("child_process");
 const path = require("path");
+const { createHmac, pbkdf2Sync } = require("node:crypto");
+
+/* task 31: node mirror of client deriveRoomKeys (crypto.js) — PBKDF2 master,
+   then HKDF extract (empty salt) + single-block expand, over the RAW master
+   bytes. Cross-checked against the shipped client code in
+   test/security.test.js; test files use these instead of re-deriving. */
+function hkdfHex (masterHex, info) {
+    let prk = createHmac("sha256", "").update(Buffer.from(masterHex, "hex")).digest();
+    return createHmac("sha256", prk).update(info + "\x01").digest("hex");
+}
+function roomKeys (pass, saltHex) {
+    let master = pbkdf2Sync(pass, Buffer.from(saltHex, "hex"), 50000, 32, "sha256").toString("hex");
+    return {
+        encKey: hkdfHex(master, "mechat-room-enc-v1"),
+        verifier: hkdfHex(master, "mechat-room-auth-v1")
+    };
+}
+const roomEncKey = (pass, saltHex) => roomKeys(pass, saltHex).encKey;
+const roomVerifier = (pass, saltHex) => roomKeys(pass, saltHex).verifier;
+const OPENROOMSALT = "0".repeat(32);
+const OPENROOMHASH = roomVerifier("", OPENROOMSALT);
 
 const ROOT = path.join(__dirname, "..");
 const PORT = require(path.join(ROOT, "config/test.json")).port;
@@ -83,4 +104,4 @@ async function namedClient (server, name) {
     return socket;
 }
 
-module.exports = { startServer, connect, ack, nextEvent, namedClient, PORT, ROOT };
+module.exports = { startServer, connect, ack, nextEvent, namedClient, PORT, ROOT, roomKeys, roomEncKey, roomVerifier, OPENROOMSALT, OPENROOMHASH };

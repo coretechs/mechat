@@ -3,7 +3,15 @@
 > The handoff. Update on every stage change and before pausing. A new session
 > resumes from `Next action`, never from chat history.
 
-- **Stage:** TASK 30 (registry toggle mobile-only) DELIVERED — base
+- **Stage:** TASK 31 (room verifier/encryption-key split + failed-join
+  throttling) DELIVERED — 82/82 unit, 60/60 browser. Wire `hash` is now
+  the HKDF verifier only (enc key never transmitted); failed joins
+  throttled per-IP/per-room; `trust proxy` in prod; 64-hex hash
+  validation + open-salt normalization; constant-time compares;
+  `APP.roomPasses` dropped. Evidence: `evidence/task31-{reproduce,
+  unit,browser,reverify,trustproxy}.txt`. Remaining by decision: Tier 2
+  (PAKE) / Tier 3 (DM-distributed room key, rekey) deferred — verifier
+  is still a bearer credential, ex-members can rejoin. Prior: TASK 30 (registry toggle mobile-only) DELIVERED — base
   `#backToList { display: none }` rule moved out of the ≤640px query;
   gate D-1 (desktop hides button) red-checked. 60/60 browser, unit green.
   Prior: TASK 29 (mobile two-view refactor) DELIVERED + fixed — mobile
@@ -12,7 +20,7 @@
   the server tab); `‹ registry` back button; M-4..M-9 gate; rows 1rem
   / ~42px tap targets. 78/78 unit, 59/59 browser.
 
-- **Current task:** none in flight. Round-6 efficiency review (2026-12-18):
+- **Current task:** none in flight (Task 31 delivered 2026-12-26). Round-6 efficiency review (2026-12-18):
   10 findings E-1…E-10 written to TASKS/BACKLOG.md ("OPEN — round 6"
   section) — code-analysis only, not probe-verified yet.
 
@@ -61,19 +69,20 @@
 
 - **Design gaps** (documented, not bugs — revisit on feature expansion):
   - **DG-4:** No replay protection — if message integrity beyond MAC needed.
-  - **DG-5:** No failed-join rate limit — if room passwords become attack surface.
-    (Task 25 closed the HTTP half of this: /messages/:room is throttled and
-    the wire hash is PBKDF2-based; the socket-side join-probe half remains.)
+  - **DG-5:** CLOSED by Task 31 — failed joins throttled per-IP (20) and
+    per-room (10), checked before the hash compare.
   - **N-6 (CLOSED 2026-12-17):** TLS is live — production runs behind
     nginx, which terminates TLS; no native https (`ssl/` is legacy). Tail:
     R5-5 trust-proxy (promoted to P1 — every prod user shares one history
     bucket today) + prod-side verification of the Secure-cookie / CSP-wss
     branches (tasks 25/26 coded them waiting on this).
   - **DG-1:** No forward secrecy — if "strangers" feature added (ratchet design).
-  - **DG-7 (audit r4 / A-1):** Room-hash gate is still a bearer credential —
-    PBKDF2 slows guessing but a strong password sniffer with the salt still
-    cracks offline at PBKDF2 cost; TLS (live at nginx, so sniffing needs a
-    MITM position) and a challenge-response history gate are the closes.
+  - **DG-7 (audit r4 / A-1):** PARTIALLY closed by Task 31 — wire hash is
+    now an HKDF verifier, not the encryption key, so the server/sniffer
+    cannot decrypt without recovering the password. The verifier remains
+    a bearer credential (anyone holding it joins; ex-members can rejoin);
+    full close needs Tier 3 (DM-distributed random room key + rekey) or
+    Tier 2 (PAKE), both deferred.
   - **DG-8 (audit r4 / A-8):** Google Fonts CSS is a third-party dependency —
     self-host when convenient; no longer waits on N-6 (the link is already
     `https://`, no mixed content under TLS).

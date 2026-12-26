@@ -11,15 +11,13 @@
 
 const { test, after } = require("node:test");
 const assert = require("node:assert");
-const { createHash, pbkdf2Sync } = require("node:crypto");
+const { createHash } = require("node:crypto");
 const { spawn } = require("child_process");
 const path = require("path");
-const { startServer, connect, ack, nextEvent, namedClient } = require("./harness");
+const { startServer, connect, ack, nextEvent, namedClient, OPENROOMHASH } = require("./harness");
 
 const sha256hex = s => createHash("sha256").update(s).digest("hex");
-/* task 25 / A-1 + A-4: PBKDF2 open-room constant + 64-hex messageids */
-const OPENROOMSALT = "0".repeat(32);
-const OPENROOMHASH = pbkdf2Sync("", Buffer.from(OPENROOMSALT, "hex"), 50000, 32, "sha256").toString("hex");
+/* task 31 + A-4: HKDF-verifier open-room constant + 64-hex messageids */
 const mid = s => sha256hex("mid-" + s);
 const ROOT = path.join(__dirname, "..");
 

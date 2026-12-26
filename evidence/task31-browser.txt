@@ -1,0 +1,66 @@
+
+> mechat.io@0.0.3 test:browser
+> node test/browser-check.js
+
+PASS — alice: name set + E2E keys generated (pubKey 32 bytes)
+PASS — bob: name set + E2E keys generated
+PASS — alice sees bob in users list
+PASS — A-3: /msg to a substring-name recipient delivers the exact body ({"has":true,"corrupt":false})
+PASS — alice: DM tab opened
+PASS — bob receives + decrypts DM
+PASS — alice gets delivery receipt
+PASS — B-1: sent DM + receipt checkmark persist across tab switch ({"text":true,"check":true,"count":1})
+PASS — B-1: duplicate receipts replace the cache entry, never append ({"shape":"array","before":1,"after":1})
+PASS — alice joins room
+PASS — bob joins room
+PASS — room list sorted + rendered, no nulls ({"names":["#aroom","#browserroom"],"sorted":["#aroom","#browserroom"],"rendered":["#aroom","#browserroom"],"ok":true})
+PASS — alice receives room message
+PASS — room message wire format: messageid, no id ({"messageid":"8f22b60172246d93ba3989e40682da9feae2d10d8416be5790255b098f86c5ae"})
+PASS — task31: open-room wire verifier = constant, enc key differs, flag open ({"verifier":"e588c10dd84e51a73b147f77817dee665f9fc8b26c0cb5ff97e23bbfd9f784d0","encKey":"e89656df8cd7d7ea7deaa079b92963a2722194a9b798356476dd91f0592c9298","open":false})
+PASS — room message has DOM id on receiver
+PASS — history: room message decrypts from join history
+PASS — B-1: DM XSS payload renders as text ({"asText":true,"elements":0,"fired":false})
+PASS — B-1: room XSS payload renders as text ({"asText":true,"elements":0,"fired":false})
+PASS — B-2: crafted tab name renders as text ({"exists":true,"text":"<svg onload=window.__tabxss=1>","elements":0,"fired":false})
+PASS — B-2: raw-socket markup room name rejected server-side (*** room name can only contain letters, digits, hyphen, underscore, dot, plus and hash characters ***)
+PASS — B-23: /join and /msg with no argument show the error (occurrences: 2)
+PASS — A-2: over-length /join error names the limit, not NaN ({"ok":true,"nan":false})
+PASS — B-3: user rows render node-computed fingerprints ({"expected":["2ab7ffd4","6065311e","67ff49e9"],"rendered":["2ab7ffd4","6065311e","67ff49e9"]})
+PASS — B-3: fingerprint stable across reload (bob) and visible to alice ({"bobFpBefore":"6065311e","bobFpAfter":"6065311e","aliceSees":"6065311e"})
+PASS — B-3: TOFU warns on changed fingerprint and corrects cache (warned=true cache=6065311e real=6065311e)
+PASS — B-3: logout clears identity and restores the name prompt ({"cookie":false,"keys":null,"fp":null,"promptVisible":true})
+PASS — B-3: re-login after logout works with no spurious warning (flow=true delivered=true spuriousWarning=false)
+PASS — B-5: DM secret is HKDF output, not bare sha256(Z) ({"bare":false,"len":64})
+PASS — B-8: cipher round-trip exact (spaces, unicode) (["hello  wire","  spaced  ","   ","héllo → ✓"])
+PASS — B-4: DM wire envelope decrypts under independent node v2 (exact text) ({"hexOk":"f03f18d003261621c97a5a5a354ccd92efcd77e57daceae6fcbdeffaf0bf7a02","text":"hello  wire"})
+PASS — C-2: context binding — wrong recipient/type fail the MAC ({"wrongRecipientPasses":false,"wrongTypePasses":false})
+PASS — B-6: pbkdf2Sha256 matches node pbkdf2Sync (50k) (client=e6c37ccbb2f06d1b54315e63f5c05dbd17224ca545ede2757823b0c72e66586b node=e6c37ccbb2f06d1b54315e63f5c05dbd17224ca545ede2757823b0c72e66586b)
+PASS — N-1+B-6+task31: room ct decrypts under HKDF enc key only, wire hash is verifier (node verifies) (salt=da2eaee5e8b4f21dc9656efd47869adf text=secret-room-msg wireHash=verifier:true verifierDecrypts:false)
+PASS — B-6: password-room history decrypts for a fresh joiner (carol joined #pwroom)
+PASS — B-16: /me is ciphertext on the wire and renders for a peer ({"hex":true,"hasPlaintext":false,"mid":true,"recipient":"#browserroom"} render=true)
+PASS — B-15: multibyte overflow gets the client byte-cap error (byte cap message)
+PASS — F-0: registry rows render the send icon (peers yes, self no) ({"bob":true,"mine":false})
+PASS — F-1: filechooser send → receiver indicator turns ready
+PASS — F-1: download is byte-identical, filename preserved (bytes=true name=task21-note-src.txt)
+PASS — F-2: 700KB multi-chunk transfer completes
+PASS — F-2: 700KB download hashes identical (node-computed) (sha256 match=true name=quarterly report ✨.bin)
+PASS — F-3: tampered chunk fails MAC, transfer aborts (authFail=true rxBefore=0 rxAfter=0)
+PASS — F-4: resend after abort completes (clean recovery)
+PASS — F-5: >50MB file gets the local cap error (cap message seen)
+PASS — F-6: sender cancel kills tx locally and rx at the peer (clicked=true rx 1→1 staleIndicator=false)
+PASS — F-7: receiver cancel kills rx locally and tx at the sender (bobClicked=true aliceAborted=true)
+PASS — F-8: download click cleans indicator + rx entry, bytes intact (ready=true clean=true bytes=true)
+PASS — D-1: desktop hides the registry back button (none)
+PASS — M-1: viewport meta no longer locks zoom (width=device-width, initial-scale=1)
+PASS — M-2: no horizontal overflow at 390×844
+PASS — M-3: mobile nameInput font ≥16px (no focus-zoom needed) (16.32px)
+PASS — M-4: after naming, mobile stays on list view (chat hidden)
+PASS — M-5: still no overflow after naming at 390×844
+PASS — M-9: mobile user rows ≥16px font (fat tap targets) (19.2px)
+PASS — M-6: tapping a user row opens chat view + DM tab, input ≥16px
+PASS — M-7: back button returns to list view
+PASS — M-8: re-tapping an existing user re-enters chat view
+PASS — A-8c: name cookie SameSite=Lax ({"sameSite":"Lax"})
+PASS — no uncaught page errors (alice: [] bob: [])
+
+60/60 browser checks passed

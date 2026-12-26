@@ -358,3 +358,23 @@
   to .panelDeco); the query keeps only the chat-view re-show. Gate D-1
   (desktop display === none) added; red-checked (inline-block without
   the rule). 60/60 browser.
+- 2026-12-26 — Task 31: room wire hash split from encryption key (blah.txt
+  Critical). deriveRoomKeys: ONE PBKDF2 master → HKDF "mechat-room-enc-v1"
+  (APP.roomKeys, never transmitted) + HKDF "mechat-room-auth-v1"
+  (APP.roomVerifiers, sent as `hash`); server stores/compares only the
+  verifier; OPENROOMHASH recomputed as the auth verifier; hash must be
+  64 lowercase hex and OPENROOMHASH creation normalizes the salt to the
+  fixed open salt. Iterations STAY 50k: measured 298 ms at 50k in JS/V8,
+  600k would block ~3.6 s per synchronous join — the split, not the
+  iteration count, is what removes server decryption access. Breaking
+  change accepted (memory-only rooms die with the deploy restart).
+- 2026-12-26 — Task 31: failed-join throttling — token buckets per client
+  IP (20 burst) and per room (10 burst), 1/6s refill, consumed only on a
+  real mismatch and checked before the hash compare (correct verifier is
+  also rejected while a bucket is empty: standard lockout tradeoff).
+  trust proxy = 1 only in prod env or MECHAT_TRUST_PROXY=1 (dev/test stay
+  direct so XFF can't be spoofed); socket IP uses the LAST XFF entry when
+  trusted. Hash compares are constant-time (timingSafeEqual). Plaintext
+  APP.roomPasses store dropped. Tier 2 (PAKE) and Tier 3 (DM-distributed
+  random room key + rekey) deferred — verifier remains a bearer
+  credential and ex-members can rejoin with it; stated, not hidden.

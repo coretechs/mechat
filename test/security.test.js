@@ -112,15 +112,18 @@ test("C-4: the server shares the client hexToByteArr — single source, no drift
     assert.match(shared.getFormattedUTCTimestamp(), /^\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2} UTC$/);
 });
 
-/* Task 25 / A-1: the open-room hash constant. server.js hardcodes it (no
-   boot-time KDF) — provenance is that it IS PBKDF2-HMAC-SHA256("", fixed
-   salt "0"x32, 50000), the value the client derives in crypto.js. Same
-   lesson as the curve25519 pin: a constant needs a verifiable origin. */
-test("A-1: OPENROOMHASH provenance — server constant = PBKDF2 over the fixed salt", () => {
+/* Task 25 / A-1 + task 31: the open-room wire-hash constant. server.js
+   hardcodes it (no boot-time KDF) — provenance is that it IS the HKDF
+   verifier (deriveRoomKeys().verifier) of ("", fixed salt "0"x32, 50000),
+   the value the client derives in crypto.js. Same lesson as the
+   curve25519 pin: a constant needs a verifiable origin. */
+test("A-1/task31: OPENROOMHASH provenance — server constant = HKDF verifier over the fixed salt", () => {
+    const { roomKeys } = require("./harness");
     const serverSrc = fs.readFileSync(path.join(ROOT, "app/server.js"), "utf8");
     const m = serverSrc.match(/OPENROOMHASH = "([0-9a-f]{64})"/);
     assert.ok(m, "OPENROOMHASH constant not found in server.js");
-    assert.strictEqual(m[1], nodeCrypto.pbkdf2Sync("", Buffer.from("0".repeat(32), "hex"), 50000, 32, "sha256").toString("hex"));
+    assert.strictEqual(m[1], roomKeys("", "0".repeat(32)).verifier, "server constant != node HKDF verifier");
+    assert.notStrictEqual(m[1], roomKeys("", "0".repeat(32)).encKey, "verifier must differ from the enc key");
 
     /* the client half: same salt constant, same derivation (crypto.js).
        const declarations live in the vm's global lexical scope, not on the
@@ -128,5 +131,27 @@ test("A-1: OPENROOMHASH provenance — server constant = PBKDF2 over the fixed s
     const c = loadClient();
     const clientSalt = vm.runInContext("OPENROOMSALT", c);
     assert.strictEqual(clientSalt, "0".repeat(32), "client OPENROOMSALT drifted");
-    assert.strictEqual(c.pbkdf2Sha256("", clientSalt), m[1], "client derivation != server constant");
+    const derived = c.deriveRoomKeys("", clientSalt);
+    assert.strictEqual(derived.verifier, m[1], "client verifier != server constant");
+    assert.strictEqual(derived.encKey, roomKeys("", clientSalt).encKey, "client enc key != node mirror");
+});
+
+test("task 31: deriveRoomKeys splits one PBKDF2 master into independent enc/verifier keys", () => {
+    const { roomKeys } = require("./harness");
+    const c = loadClient();
+
+    for(let [pass, salt] of [["P@ssw0rd!", SALT], ["", "ab".repeat(16)], ["s3cret", "ff".repeat(16)]]) {
+        const client = c.deriveRoomKeys(pass, salt);
+        const node = roomKeys(pass, salt);
+        assert.strictEqual(client.encKey, node.encKey, "enc key mismatch for " + JSON.stringify(pass));
+        assert.strictEqual(client.verifier, node.verifier, "verifier mismatch for " + JSON.stringify(pass));
+        assert.match(client.encKey, /^[0-9a-f]{64}$/);
+        assert.match(client.verifier, /^[0-9a-f]{64}$/);
+        assert.notStrictEqual(client.encKey, client.verifier, "enc key and verifier must be independent");
+        /* neither output is the raw PBKDF2 master — the wire value alone
+           cannot decrypt, and the master itself is never transmitted */
+        assert.notStrictEqual(client.verifier, c.pbkdf2Sha256(pass, salt));
+        assert.notStrictEqual(client.encKey, c.pbkdf2Sha256(pass, salt));
+    }
+    assert.throws(() => c.deriveRoomKeys("pass", "invalid"), /Invalid salt format/);
 });

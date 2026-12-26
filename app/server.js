@@ -21,16 +21,25 @@ const HOST = "server",
     VERSION = JSON.parse(fs.readFileSync(__dirname + "/../package.json")).version,
     START_TS = Date.now();
 
-/* task 25 / A-1 + A-4: the room "hash" on the wire is now PBKDF2(pass, salt)
-   — the client's roomKey — not sha256(pass), so a sniffed join hash no longer
-   cracks instantly (50k iterations per guess). Open rooms join with the FIXED
+/* task 25 / A-1 + task 31: the room "hash" on the wire is now the client's
+   HKDF verifier (deriveRoomKeys().verifier), NOT the encryption key — the
+   server stores/compares only the verifier and cannot decrypt room traffic
+   (pre-task-31 the wire hash WAS the key). Open rooms join with the FIXED
    salt "0"x32, keeping the open/locked flag a constant comparison:
-   OPENROOMHASH = PBKDF2-HMAC-SHA256("", hex"0000...0", 50000) = 32 bytes.
-   Hardcoded (no boot-time KDF): provenance = node crypto pbkdf2Sync,
+   OPENROOMHASH = HKDF-auth(PBKDF2-HMAC-SHA256("", hex"0000...0", 50000)).
+   Hardcoded (no boot-time KDF): provenance = node crypto pbkdf2Sync+HMAC,
    cross-checked in test/security.test.js against both this constant and the
-   client's js-sha256 derivation. Server stays hash-OPAQUE (string compare). */
+   client's js-sha256 derivation. Server stays hash-OPAQUE, but now only
+   ever sees a verifier. */
 const OPENROOMSALT = "0".repeat(32),
-    OPENROOMHASH = "828308a2cfbb4b2d7c0f40896b2df68c99324aad2df104eab5ad2570cf898426";
+    OPENROOMHASH = "e588c10dd84e51a73b147f77817dee665f9fc8b26c0cb5ff97e23bbfd9f784d0";
+
+/* task 31 / R5-5: production runs behind nginx (PROJECT.md) — trust exactly
+   one proxy hop so req.ip is the real client (history bucket stops being
+   shared by every user). Dev/test stay direct: trusting X-Forwarded-For
+   there would let any client spoof its IP. MECHAT_TRUST_PROXY=1 forces it. */
+const TRUST_PROXY = process.env.MECHAT_TRUST_PROXY === "1" || config.get("env") === "prod";
+if(TRUST_PROXY) app.set("trust proxy", 1);
 
 /* task 25 / A-4: messageid present ⇒ 64 lowercase hex (what getMessageId
    always emits); absent stays tolerated (B-6 direct-emit precedent) */
@@ -148,6 +157,68 @@ function historyAllowed (ip) {
     if(bucket.tokens < 1) return false;
     bucket.tokens -= 1;
     return true;
+}
+
+/* task 31: constant-time verifier comparison (was !== / ===, which exits on
+   the first differing byte). Length gate first — timingSafeEqual throws on
+   unequal lengths, and a non-64-hex candidate is never a verifier. */
+function hashEquals (stored, candidate) {
+    if(typeof stored !== "string" || typeof candidate !== "string") return false;
+    if(stored.length !== 64 || candidate.length !== 64) return false;
+    return nodeCrypto.timingSafeEqual(Buffer.from(stored), Buffer.from(candidate));
+}
+
+/* task 31 / DG-5: failed joins were throttled only per-socket (fresh socket
+   = fresh burst; probed 40/40 oracle responses). Token buckets keyed by
+   client IP AND by room, consumed only on a real mismatch against an
+   existing room. Checked BEFORE the hash comparison, so once a bucket is
+   empty even the correct verifier is rejected until refill — the standard
+   lockout tradeoff, and the only way throttling binds a guessing attack. */
+/* IP bucket is looser than the room bucket on purpose: one IP probing
+   many rooms is bounded at 20, but guessing against ONE room is bounded
+   at 10 by the room bucket no matter how many IPs/sockets fan out */
+const JOIN_FAIL_RL = {
+    ip: { capacity: 20, refillPerSec: 1 / 6 },
+    room: { capacity: 10, refillPerSec: 1 / 6 }
+};
+const joinFailBuckets = { ip: new Map(), room: new Map() };
+
+function joinFailBucket (kind, key) {
+    let map = joinFailBuckets[kind], rule = JOIN_FAIL_RL[kind], now = Date.now();
+    if(map.size > 1024) {
+        for(let [k, b] of map) if(now - b.ts > 300000) map.delete(k);
+    }
+    let bucket = map.get(key) || { tokens: rule.capacity, ts: now };
+    bucket.tokens = Math.min(rule.capacity, bucket.tokens + (now - bucket.ts) / 1000 * rule.refillPerSec);
+    bucket.ts = now;
+    map.set(key, bucket);
+    return bucket;
+}
+
+function joinFailAllowed (ip, room) {
+    return joinFailBucket("ip", ip).tokens >= 1 &&
+           joinFailBucket("room", room).tokens >= 1;
+}
+
+function recordJoinFailure (ip, room) {
+    let ipBucket = joinFailBucket("ip", ip);
+    ipBucket.tokens = Math.max(0, ipBucket.tokens - 1);
+    let roomBucket = joinFailBucket("room", room);
+    roomBucket.tokens = Math.max(0, roomBucket.tokens - 1);
+}
+
+/* Client IP for socket joins: the last X-Forwarded-For entry only when a
+   proxy hop is trusted (nginx appends the real peer there; the first entry
+   is client-spoofable), else the handshake peer address. */
+function socketClientIp (socket) {
+    if(TRUST_PROXY) {
+        let xff = socket.handshake && socket.handshake.headers && socket.handshake.headers["x-forwarded-for"];
+        if(typeof xff === "string" && xff.length) {
+            let parts = xff.split(",").map(s => s.trim()).filter(Boolean);
+            if(parts.length) return parts[parts.length - 1];
+        }
+    }
+    return (socket.handshake && socket.handshake.address) || "unknown";
 }
 
 function rateAllowed (socket, kind) {
@@ -370,10 +441,12 @@ app.get("/messages", (req, res) => {
     res.json({ messages: messages[HOST] });
 });
 
-/* task 15 / B-17: room history read requires the room hash (now the PBKDF2
-   room key — A-1). /messages (server tab) stays open by design — documented.
-   task 18 / B-7: next() belongs to the no-match 404 fallthrough only.
-   task 25 / A-1: per-IP throttle in front of the hash comparison. */
+/* task 15 / B-17: room history read requires the room verifier (task 31:
+   the wire value, never the encryption key). /messages (server tab) stays
+   open by design — documented. task 18 / B-7: next() belongs to the
+   no-match 404 fallthrough only. task 25 / A-1: per-IP throttle in front
+   of the hash comparison (req.ip is the real client behind nginx since
+   task 31's trust proxy). */
 app.get("/messages/:room", (req, res, next) => {
     let room = "#" + req.params.room;
     if(!getRoom(room)) return next(); /* no room -> 404 fallthrough */
@@ -381,7 +454,7 @@ app.get("/messages/:room", (req, res, next) => {
         res.status(429).json({ error: "too many history reads, slow down" });
         return;
     }
-    if(roomHashes[room] === req.query.hash) {
+    if(hashEquals(roomHashes[room], req.query.hash)) {
         res.json({ messages: messages[room] });
     }
     else next();
@@ -465,7 +538,10 @@ io.on("connection", socket => {
             next({ success: false, message: createMessage({ type: 4, message: "*** invalid room name ***" }) });
             return;
         }
-        if(typeof hash !== "string") {
+        if(typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) {
+            /* task 31: verifier shape, on creation AND existing-room joins.
+               Pre-task-31 any string ("", "deadbeef") created a room — the
+               squat vector. The client always sends a 32-byte HKDF verifier. */
             next({ success: false, message: createMessage({ type: 4, message: "*** invalid room hash ***" }) });
             return;
         }
@@ -485,7 +561,15 @@ io.on("connection", socket => {
             return;
         }
         if(getRoom(room)) {
-            if(roomHashes[room] !== hash) {
+            /* task 31: failed-join buckets before the comparison — a fresh
+               socket must not buy a fresh burst (per-socket `room` bucket
+               above still applies on top) */
+            if(!joinFailAllowed(socketClientIp(socket), room)) {
+                next({ success: false, message: createMessage({ type: 4, message: "*** too many failed joins for [" + room + "], slow down ***" }) });
+                return;
+            }
+            if(!hashEquals(roomHashes[room], hash)) {
+                recordJoinFailure(socketClientIp(socket), room);
                 next({ success: false, message: createMessage({ type: 4, message: "*** invalid password for [" + room + "] ***" }) });
                 return;
             }
@@ -499,10 +583,14 @@ io.on("connection", socket => {
             roomHashes[room] = hash;
             /* task 15 / B-6: creation stores the client's salt when well-
                formed, else the server generates one (direct-emit clients
-               and the creator race stay sane) */
-            roomSalts[room] = (typeof salt === "string" && /^[0-9a-f]{32}$/.test(salt))
-                ? salt
-                : nodeCrypto.randomBytes(16).toString("hex");
+               and the creator race stay sane). task 31: the open verifier
+               is only meaningful with the FIXED salt — a raw creator using
+               OPENROOMHASH + a random salt would advertise an "open" room
+               honest clients can never join, so normalize it. */
+            roomSalts[room] = hash === OPENROOMHASH ? OPENROOMSALT
+                : (typeof salt === "string" && /^[0-9a-f]{32}$/.test(salt))
+                    ? salt
+                    : nodeCrypto.randomBytes(16).toString("hex");
         }
         socket.join(room);
         socket.joinedRooms.add(room);
@@ -591,14 +679,14 @@ io.on("connection", socket => {
         if(message.recipient.substring(0, 1) === "#") {
             let room = getRoom(message.recipient);
 
-            /* task 16 / V-1: hash must be a string. The strict === below
+            /* task 16 / V-1: hash must be a string. The hashEquals below
                already drops non-strings — this makes the intent explicit.
                Room branch only: DMs legitimately carry no hash. */
             if(typeof message.hash !== "string") return;
 
             /* task 15 / B-21: membership — the hash alone admits anyone
                who ever learned the password (probe P5) */
-            if(room && message.hash === roomHashes[room] && socket.rooms.has(message.recipient)) {
+            if(room && hashEquals(roomHashes[room], message.hash) && socket.rooms.has(message.recipient)) {
                 /* task 18 / B-6: cross-branch — a room carries room text (2)
                    or /me (3), never a DM-typed packet */
                 if(packet.type === 2 || packet.type === 3) {

@@ -96,6 +96,24 @@ function pbkdf2Sha256 (pass, saltHex) {
     return byteArrToHex(t);
 }
 
+/* task 31: ONE PBKDF2 master, TWO independent outputs — the wire verifier
+   (what the server stores/compares, sent as `hash`) and the encryption key
+   (never transmitted). Pre-task-31 the wire hash WAS the encryption key:
+   anyone who captured or held one wire packet held the decryption key
+   (blah.txt Critical, introduced by task 25). HKDF over the raw master
+   bytes (hexToByteArr — hkdfSha256 takes byte arrays, like getSharedSecret's
+   Z); distinct labels give independent outputs. Iterations stay at 50k:
+   measured 298 ms at 50k in JS/V8, so 600k would block ~3.6 s per join
+   (derivation must stay synchronous — see pbkdf2Sha256). The split, not
+   the iteration count, is what removes the server's decryption access. */
+function deriveRoomKeys (pass, saltHex) {
+    let master = hexToByteArr(pbkdf2Sha256(pass, saltHex));
+    return {
+        encKey: byteArrToHex(hkdfSha256(master, "mechat-room-enc-v1")),
+        verifier: byteArrToHex(hkdfSha256(master, "mechat-room-auth-v1"))
+    };
+}
+
 /* task 15 / B-6: fresh salt for room creation */
 function randomHexSalt () {
     let bytes = new Uint8Array(16),
@@ -104,12 +122,12 @@ function randomHexSalt () {
     return byteArrToHex(Array.prototype.slice.call(bytes));
 }
 
-/* task 25 / A-1: open rooms (empty password) join with the FIXED salt, so
-   the open/locked flag stays a constant comparison under the PBKDF2 wire
-   hash. The wire `hash` is now the room key itself (pbkdf2Sha256(pass,
-   salt)) — a sniffed join hash no longer cracks instantly to the password.
-   OPENROOMHASH = pbkdf2Sha256("", OPENROOMSALT); server.js hardcodes the
-   same constant, provenance cross-checked in test/security.test.js. */
+/* task 25 / A-1 + task 31: open rooms (empty password) join with the FIXED
+   salt, so the open/locked flag stays a constant comparison. The wire
+   `hash` is the HKDF verifier (deriveRoomKeys().verifier), never the
+   encryption key. OPENROOMHASH = deriveRoomKeys("", OPENROOMSALT).verifier;
+   server.js hardcodes the same constant, provenance cross-checked in
+   test/security.test.js. */
 const OPENROOMSALT = "0".repeat(32);
 
 function getSharedSecret (privKeyA, pubKeyB) {

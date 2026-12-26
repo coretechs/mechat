@@ -7,10 +7,13 @@
 const { spawn } = require("child_process");
 const path = require("path");
 const { chromium } = require("playwright");
+const { pbkdf2Sync } = require("node:crypto");
 
 const ROOT = path.join(__dirname, "..");
 const PORT = 6581;
 const BASE = "http://localhost:" + PORT;
+/* task 31: node mirror of client deriveRoomKeys (harness) */
+const { roomKeys } = require("./harness");
 
 async function main () {
     const server = spawn(process.execPath, ["app/server.js"], {
@@ -185,26 +188,28 @@ async function main () {
         check("alice receives room message", true);
 
         /* wire format (task 5): server-stored room message carries messageid, not id.
-           (task 15 / B-17: the endpoint now requires the room hash.
-           task 25 / A-1: browserroom is open, so its hash is the PBKDF2
-           constant pbkdf2("", fixed salt "0"x32), not sha256("")) */
-        const { createHash: nodeHash, pbkdf2Sync } = require("node:crypto");
-        const emptyHash = pbkdf2Sync("", Buffer.from("0".repeat(32), "hex"), 50000, 32, "sha256").toString("hex");
-        const stored = await (await fetch(BASE + "/messages/browserroom?hash=" + emptyHash)).json();
+           (task 15 / B-17: the endpoint now requires the room verifier.
+           task 31: browserroom is open, so its verifier is the HKDF-auth
+           constant of ("", fixed salt "0"x32)) */
+        const openRoom = roomKeys("", "0".repeat(32));
+        const stored = await (await fetch(BASE + "/messages/browserroom?hash=" + openRoom.verifier)).json();
         const lastMsg = stored.messages[stored.messages.length - 1];
         check("room message wire format: messageid, no id",
             lastMsg.messageid !== undefined && lastMsg.id === undefined,
             JSON.stringify({ messageid: lastMsg.messageid, id: lastMsg.id }));
 
-        /* task 25 / A-1: the client's own half — the open room's derived key
-           IS the wire hash (the fetch above already proved the server stores
-           it), and the rooms list still reports the room as open */
+        /* task 31: the client's own half — the open room's wire verifier
+           (not the enc key) equals the constant (the fetch above already
+           proved the server stores it), and the rooms list still reports
+           the room as open */
         const a1 = await alice.evaluate(() => ({
-            key: APP.roomKeys["#browserroom"],
+            verifier: APP.roomVerifiers["#browserroom"],
+            encKey: APP.roomKeys["#browserroom"],
             open: (APP.rooms.find(r => r && r.room === "#browserroom") || {}).hash
         }));
-        check("A-1: open-room wire hash = client PBKDF2 key = constant, flag open",
-            a1.key === emptyHash && a1.open === false,
+        check("task31: open-room wire verifier = constant, enc key differs, flag open",
+            a1.verifier === openRoom.verifier && a1.encKey === openRoom.encKey &&
+            a1.encKey !== a1.verifier && a1.open === false,
             JSON.stringify(a1));
 
         /* DOM id (task 5): room messages get sr.id like DMs */
@@ -226,7 +231,7 @@ async function main () {
                 message: encryptMessage("history-room-msg", messageId, APP.roomKeys["#browserroom"], "#browserroom", 2),
                 messageid: messageId,
                 recipient: "#browserroom",
-                hash: APP.roomKeys["#browserroom"] /* task 25 / A-1: key = wire hash */
+                hash: APP.roomVerifiers["#browserroom"] /* task 31: verifier = wire hash */
             });
         });
         const carol = await browser.newPage();
@@ -571,9 +576,11 @@ async function main () {
                 "client=" + clientVec + " node=" + nodeVec);
         }
 
-        /* N-1 + B-6: room password MAC key is PBKDF2(pass, salt) — the
-           captured room ct decrypts under node's pbkdf2Sync-derived key,
-           salt fetched over the room info event */
+        /* N-1 + B-6 + task 31: room MAC/encryption key is the HKDF enc
+           output of PBKDF2(pass, salt) — the captured room ct decrypts
+           under node's HKDF-derived enc key, and its wire `hash` is the
+           separate HKDF verifier (which must NOT decrypt it), salt fetched
+           over the room info event */
         {
             await alice.fill("#chatInput", "/join pwroom P@ssw0rd!");
             await alice.press("#chatInput", "Enter");
@@ -600,18 +607,20 @@ async function main () {
                     }));
                     if(!salt) n1detail = "no room info salt";
                     else {
-                        const key = pbkdf2Sync("P@ssw0rd!", Buffer.from(salt, "hex"), 50000, 32, "sha256").toString("hex");
+                        const derived = roomKeys("P@ssw0rd!", salt);
+                        let verifierDecrypts = false;
+                        try { nodeV2.decrypt(env.message, env.messageid, derived.verifier, "#pwroom", 2); verifierDecrypts = true; } catch(e) {}
                         try {
-                            const text = nodeV2.decrypt(env.message, env.messageid, key, "#pwroom", 2);
-                            n1ok = text === "secret-room-msg";
-                            n1detail = "salt=" + salt + " text=" + text;
+                            const text = nodeV2.decrypt(env.message, env.messageid, derived.encKey, "#pwroom", 2);
+                            n1ok = text === "secret-room-msg" && env.hash === derived.verifier && !verifierDecrypts;
+                            n1detail = "salt=" + salt + " text=" + text + " wireHash=verifier:" + (env.hash === derived.verifier) + " verifierDecrypts:" + verifierDecrypts;
                         }
                         catch(e) { n1detail = e.message + " salt=" + salt; }
                     }
                 }
                 else n1detail = "no envelope captured";
             }
-            check("N-1+B-6: room ct decrypts under PBKDF2(pass, salt) key (node verifies)", n1ok, n1detail);
+            check("N-1+B-6+task31: room ct decrypts under HKDF enc key only, wire hash is verifier (node verifies)", n1ok, n1detail);
         }
 
         /* B-6: password-room history decrypts for a fresh joiner — after
@@ -643,7 +652,7 @@ async function main () {
             if(!meWire) {
                 const dbg = await alice.evaluate(() => JSON.stringify({
                     activeTab: APP.activeTab,
-                    roomPasses: Object.keys(APP.roomPasses),
+                    roomVerifiers: Object.keys(APP.roomVerifiers),
                     secrets: Object.keys(APP.secrets),
                     sent: (window.__sent || []).map(m => m.type + ":" + m.recipient)
                 }));

@@ -2,7 +2,7 @@
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { startServer } = require("./harness");
+const { startServer, OPENROOMHASH } = require("./harness");
 
 let server;
 
@@ -83,8 +83,6 @@ test("A-8o: handshake origin check — evil 403, same/no origin 200", async () =
 
 test("A-1: /messages/:room per-IP throttle — burst then 429, then refills", async () => {
     const { connect, ack, nextEvent } = require("./harness");
-    const { pbkdf2Sync } = require("node:crypto");
-    const OPENROOMHASH = pbkdf2Sync("", Buffer.from("0".repeat(32), "hex"), 50000, 32, "sha256").toString("hex");
 
     const socket = connect(server);
     await nextEvent(socket, "init");
