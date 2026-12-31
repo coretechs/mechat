@@ -805,7 +805,11 @@ input:focus {
     font-weight: 400;
     font-size: 0.8em;
 }
-#userList span[data-name] .fingerprint { grid-area: fp; }
+#userList span[data-name] .fingerprint {
+    grid-area: fp;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
 
 .chatAction,
 .fileSend {

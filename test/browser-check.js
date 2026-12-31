@@ -1077,6 +1077,26 @@ async function main () {
         check("mobile user rows ≥16px font (fat tap targets)", rowFs >= 16, rowFs + "px");
         await mob.click("#mobileContactsBtn");
         await mob.waitForFunction(() => document.querySelector('#userList span[data-name="browser-alice"]'), null, { timeout: 5000 });
+        const fpLayout = [];
+        for(const width of [1280, 390, 320]) {
+            await mob.setViewportSize({ width, height: 844 });
+            fpLayout.push(await mob.evaluate(() =>
+                [...DOM.userList.querySelectorAll("span[data-name]")].every(row => {
+                    const fp = row.querySelector(".fingerprint");
+                    const textRange = document.createRange();
+                    textRange.selectNodeContents(fp);
+                    const textBounds = textRange.getBoundingClientRect();
+                    return fp.scrollWidth <= fp.clientWidth + 1 &&
+                        [...row.querySelectorAll(".chatAction, .fileSend")].every(action => {
+                            const button = action.getBoundingClientRect();
+                            return textBounds.right <= button.left + 1 || textBounds.left >= button.right - 1 ||
+                                textBounds.bottom <= button.top + 1 || textBounds.top >= button.bottom - 1;
+                        });
+                })));
+        }
+        await mob.setViewportSize({ width: 390, height: 844 });
+        check("fingerprints wrap without covering user actions", fpLayout.every(Boolean),
+            "1280px, 390px, 320px: " + JSON.stringify(fpLayout));
         await mob.evaluate(() => document.querySelector('#userList span[data-name="browser-alice"]').click());
         const chatView = await soft(() => mob.waitForFunction(() =>
             document.body.dataset.view === "chat" &&
