@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>mechat.io // secure uplink</title>
+<meta name="description" content="mechat.io chat server — client-side end-to-end encrypted chat over socket.io.">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">
+<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+<meta name="theme-color" content="#050510">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+<link href="/css/app.css" rel="stylesheet">
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/main.js" defer></script>
+</head>
+<body data-view="list">
+<canvas id="fxRain" aria-hidden="true"></canvas>
+<div id="header">
+    <div id="headerLeft">
+        <div id="brand"><span class="brandMain" data-text="MECHAT.IO">MECHAT.IO</span></div>
+        <span id="myName" hidden></span>
+        <a id="logout" href="#" title="log out — clears name, keys and fingerprint cache" hidden>⏻ Log out</a>
+    </div>
+    <div id="headerRight">
+        <a href="https://github.com/coretechs/mechat" target="_blank" rel="noopener">GitHub</a>
+        <button id="sndToggle" type="button" title="toggle interface sound">snd:on</button>
+        <span id="clock"></span>
+        <span class="connStatus"><span id="connIndicator">&#9679;</span><span id="chatServer"></span></span>
+    </div>
+</div>
+<nav id="mobileNav" class="mobileNav" aria-label="Switch between contacts and messages">
+    <button id="mobileContactsBtn" type="button" class="active" aria-pressed="true"><span class="panelTag">◈</span> Contacts</button>
+    <button id="mobileMessagesBtn" type="button" aria-pressed="false"><span class="panelTag">▚▚</span> Messages</button>
+</nav>
+<div id="chatArea">
+    <div id="chatText" class="panel">
+        <div class="panelHead">
+            <span class="panelTag">▚▚</span>
+            <span class="panelTitle">Messages</span>
+            <span class="panelDeco">🔒 ENCRYPTED</span>
+        </div>
+        <div id="tabs" role="tablist"></div>
+        <div id="messages" class="scroller"></div>
+    </div>
+    <div id="chatList" class="panel">
+        <div class="panelHead"><span class="panelTag">◈</span> Contacts &amp; channels</div>
+        <div id="URListArea" class="scroller">
+            <div class="listLabel">People online</div>
+            <span id="userList"></span>
+            <div class="listLabel">Channels</div>
+            <span id="roomList"></span>
+            <form id="roomForm" class="roomForm" autocomplete="off">
+                <div class="formTitle">Join or create a channel</div>
+                <input id="roomNameInput" type="text" placeholder="Channel name" maxlength="20" aria-label="Channel name" spellcheck="false" autocomplete="off">
+                <input id="roomPasswordInput" type="password" placeholder="Password (optional)" aria-label="Channel password" maxlength="128" autocomplete="off">
+                <button type="submit">Join / Create</button>
+                <div id="roomFormError" class="formError" role="alert"></div>
+            </form>
+        </div>
+    </div>
+    <div id="chatInputArea" hidden>
+        <span id="inputPrompt">&gt;</span>
+        <input id="chatInput" type="text" autocomplete="off" spellcheck="false" placeholder="Type a message…">
+        <button id="chatSend" type="button" title="Send message" aria-label="Send message">&#9654;</button>
+    </div>
+</div>
+<div id="helpText">
+<pre id="commands">
+<span class="cmdHead">COMMANDS</span>
+/msg &lt;name|#room&gt; &lt;text&gt;  — send a direct or channel message
+/join &lt;channel&gt; [password] — join or create a channel
+/leave &lt;channel&gt;           — leave a channel
+/me &lt;action&gt;               — send an action
+</pre>
+</div>
+<input type="file" id="fileInput" hidden tabindex="-1" aria-hidden="true">
+<div id="fxBoot">
+    <div class="splashPanel">
+        <pre id="fxBootText"></pre>
+        <form id="onboardForm" class="onboardForm" autocomplete="off" hidden>
+            <h1 class="onboardTitle">MECHAT.IO</h1>
+            <p class="onboardSub">End-to-end encrypted chat</p>
+            <label class="onboardLabel" for="nameInput">Enter username</label>
+            <div class="onboardRow">
+                <input id="nameInput" type="text" autocomplete="off" spellcheck="false" placeholder="Enter username" maxlength="20" aria-describedby="onboardHint">
+                <button id="nameSubmit" type="submit">Enter</button>
+            </div>
+            <div id="onboardHint" class="onboardHint">1–20 characters · letters, numbers, hyphen or underscore</div>
+            <div id="onboardError" class="onboardError" role="alert"></div>
+        </form>
+        <div id="onboardConnecting" class="onboardConnecting" hidden>
+            <div class="onboardTitle">MECHAT.IO</div>
+            <p id="onboardConnectingText">Connecting to secure uplink…</p>
+        </div>
+    </div>
+</div>
+<div id="fxScanlines" aria-hidden="true"></div>
+</body>
+</html>
