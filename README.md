@@ -53,6 +53,9 @@ full threat model and residual risks.
 ## Requirements
 
 - Node.js `>=26` (see `package.json`).
+- A browser with WebCrypto support and a **secure context**: HTTPS, or HTTP on
+  `localhost`/`127.0.0.1`/`[::1]`. Plain HTTP on a LAN hostname/IP may not expose
+  `crypto.subtle`, which is required for login, room keys, DMs, and files.
 
 ## Running
 

@@ -143,6 +143,7 @@ async function updateUsers (users) {
     }
     catch(ex) { fpCache = Object.create(null); }
 
+    let rows = [];
     for(let i = 0; i < eventUsers.length; i++) {
         let name = eventUsers[i].name;
         let pubKey = eventUsers[i].pubKey;
@@ -155,7 +156,7 @@ async function updateUsers (users) {
         let oldFp = fullPin ? await fingerprint(hexToByteArr(pinnedKey)) : "invalid cached pin";
 
         if(!isSelf && hasPin && (!fullPin || pinnedKey !== keyHex)) {
-            APP.blockedPeers[name] = true;
+            if(updateGeneration === APP.userUpdateGeneration) APP.blockedPeers[name] = true;
             let warnKey = name + ":" + keyHex;
             if(!APP.warnedFp[warnKey]) {
                 APP.warnedFp[warnKey] = true;
@@ -163,7 +164,7 @@ async function updateUsers (users) {
             }
         }
         else {
-            delete APP.blockedPeers[name];
+            if(updateGeneration === APP.userUpdateGeneration) delete APP.blockedPeers[name];
             if(!isSelf) fpCache[name] = keyHex;
         }
 
@@ -233,12 +234,15 @@ async function updateUsers (users) {
         let listitem = document.createElement("div");
         listitem.classList.add("registryRow");
         listitem.appendChild(user);
-        DOM.userList.appendChild(listitem);
+        rows.push(listitem);
     }
 
     try {
         await computeSecrets(updateGeneration, eventUsers);
-        if(updateGeneration === APP.userUpdateGeneration) localStorage.setItem("mechat.fp", JSON.stringify(fpCache));
+        if(updateGeneration === APP.userUpdateGeneration) {
+            DOM.userList.replaceChildren(...rows);
+            localStorage.setItem("mechat.fp", JSON.stringify(fpCache));
+        }
     }
     catch(ex) {
         /* Restore both in-memory and persisted trust state on import failure. */

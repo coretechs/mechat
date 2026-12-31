@@ -1190,6 +1190,58 @@ async function main () {
                 JSON.stringify(reserved));
         }
 
+        /* Async protocol races: first DM key readiness, receipt ordering, and
+           resume cancellation must not lose or resurrect state. */
+        {
+            const firstDm = await bob.evaluate(async () => {
+                const peer = APP.users.find(u => u.name === "browser-alice");
+                const secret = APP.secrets["browser-alice"], id = "12".repeat(32), ts = getFormattedUTCTimestamp();
+                const ct = await encryptMessage("first-dm-race", id, secret, "browser-bob", 1, { sender: "browser-alice", ts });
+                delete APP.secrets["browser-alice"];
+                const originalDecrypt = decryptMessage;
+                let release;
+                decryptMessage = async (...args) => { await new Promise(r => setTimeout(r, 50)); return originalDecrypt(...args); };
+                const pending = processMessage({ type: 1, sender: "browser-alice", recipient: "browser-bob", messageid: id, message: ct, ts });
+                await new Promise(r => setTimeout(r, 5));
+                APP.secrets["browser-alice"] = secret;
+                await pending;
+                decryptMessage = originalDecrypt;
+                return (APP.messages["browser-alice"] || []).some(m => m.html.includes("first-dm-race"));
+            });
+            check("first DM waits for asynchronous peer secret readiness", firstDm);
+
+            const receipt = await alice.evaluate(async () => {
+                const id = "34".repeat(32), recipient = "browser-bob";
+                const ts = getFormattedUTCTimestamp();
+                const ciphertext = await encryptMessage("queued-receipt", id, APP.secrets[recipient], recipient, 1, { sender: APP.name, ts });
+                const oldProcess = processMessage;
+                processMessage = async message => { await new Promise(r => setTimeout(r, 75)); return oldProcess(message); };
+                const queued = messageQueue.then(() => processMessage({ type: 1, sender: APP.name, recipient, message: ciphertext, messageid: id, ts }));
+                messageQueue = queued.then(() => processReceipt({ messageid: id, sender: recipient, recipient: recipient }));
+                await messageQueue;
+                processMessage = oldProcess;
+                const entry = (APP.messages[recipient] || []).find(m => m.id === id);
+                return { entry, html: entry && entry.html, dom: !!document.getElementById(id), text: document.getElementById(id) && document.getElementById(id).textContent, active: APP.activeTab, messages: Object.keys(APP.messages) };
+            });
+            check("early receipts remain ordered behind sender message processing", !!(receipt && receipt.html && receipt.html.includes("✓")), JSON.stringify(receipt));
+
+            const resume = await alice.evaluate(async () => {
+                const id = "56".repeat(32), peer = "browser-bob", file = new File(["resume"], "resume.txt");
+                const secret = APP.secrets[peer];
+                const originalEncrypt = fileEncryptMeta;
+                let release;
+                fileEncryptMeta = (...args) => new Promise(resolve => { release = () => resolve(originalEncrypt(...args)); });
+                FILES.tx[id] = { peer, file, name: "resume.txt", size: 4, blob: "", secret, seq: 1, emitted: 1, inflight: 0, inflightSeqs: {}, acked: {}, timer: null, running: false, paused: false, needsResume: true, peerOffline: false, done: false };
+                const pending = filesTxResume(id);
+                filesTxCleanup(id, "cancel-during-resume", false);
+                release();
+                await pending;
+                fileEncryptMeta = originalEncrypt;
+                return !FILES.tx[id] && document.querySelector(".fileIndTx") === null;
+            });
+            check("cancel during async file resume does not resurrect transfer", resume);
+        }
+
         /* no uncaught page errors */
         check("no uncaught page errors", errors.alice.length === 0 && errors.bob.length === 0,
             "alice: " + JSON.stringify(errors.alice) + " bob: " + JSON.stringify(errors.bob));

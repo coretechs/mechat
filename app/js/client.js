@@ -241,6 +241,14 @@ async function processCommand (message) {
                         processMessage({ type: 4, message: "error: fingerprint changed for [" + recipient + "] — verify out of band before messaging" });
                         break;
                     }
+                    let peer = APP.users.find(u => u.name === recipient),
+                        cachedPins;
+                    try { cachedPins = JSON.parse(localStorage.getItem("mechat.fp")) || {}; }
+                    catch(ex) { cachedPins = {}; }
+                    if(!peer || cachedPins[recipient] !== byteArrToHex(peer.pubKey)) {
+                        processMessage({ type: 4, message: "error: public key for [" + recipient + "] changed — verify out of band before messaging" });
+                        break;
+                    }
                     if(!validSecret(APP.secrets[recipient])) {
                         processMessage({ type: 4, message: "error: P-384 key for [" + recipient + "] is not ready yet" });
                         break;
@@ -328,6 +336,15 @@ function markMessageSeen (tab, id) {
     return true;
 }
 
+async function waitForPeerSecret (name) {
+    for(let attempt = 0; attempt < 200; attempt++) {
+        if(validSecret(APP.secrets[name])) return APP.secrets[name];
+        if(APP.blockedPeers && APP.blockedPeers[name]) throw new Error("Peer identity requires verification.");
+        await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw new Error("Peer encryption key is not ready.");
+}
+
 async function processMessage (message) {
     message.sender = message.sender || "server";
     message.recipient = message.recipient || "server";
@@ -351,7 +368,9 @@ async function processMessage (message) {
     let ctx = { sender: message.sender, ts: message.ts };
     if(message.type === 1) {
         try {
-            message.message = await decryptMessage(message.message, message.messageid, APP.secrets[tab], message.recipient, message.type, ctx);
+            let secret = APP.secrets[tab];
+            if(!validSecret(secret)) secret = await waitForPeerSecret(tab);
+            message.message = await decryptMessage(message.message, message.messageid, secret, message.recipient, message.type, ctx);
         }
         catch(ex) {
             
@@ -373,6 +392,7 @@ async function processMessage (message) {
     if(message.type === 3) {
         try {
             let secret = APP.roomKeys[message.recipient] !== undefined ? APP.roomKeys[message.recipient] : APP.secrets[tab];
+            if(APP.roomKeys[message.recipient] === undefined && !validSecret(secret)) secret = await waitForPeerSecret(tab);
             message.message = await decryptMessage(message.message, message.messageid, secret, message.recipient, message.type, ctx);
         }
         catch(ex) {
@@ -423,8 +443,13 @@ function processReceipt (receipt) {
             }
         }
         if(entry) {
-            let oldReceipt = '<span class="receipt" id="' + receipt.messageid + '">\u2717</span>';
-            entry.html = entry.html.replace(oldReceipt, oldReceipt.replace("\u2717", "\u2713"));
+            let holder = document.createElement("span");
+            holder.innerHTML = entry.html;
+            let mark = holder.querySelector('.receipt[id="' + receipt.messageid + '"]');
+            if(mark) {
+                mark.textContent = "✓";
+                entry.html = holder.innerHTML;
+            }
         }
     }
     let r = document.getElementById(receipt.messageid);
@@ -551,7 +576,9 @@ APP.socket.on("messages", messages => {
         console.error("history processing failed:", ex);
     });
 });
-APP.socket.on("receipt", processReceipt);
+APP.socket.on("receipt", receipt => {
+    messageQueue = messageQueue.then(() => processReceipt(receipt));
+});
 APP.socket.on("disconnect", disconnect);
 
 if(DOM.onboardForm) {

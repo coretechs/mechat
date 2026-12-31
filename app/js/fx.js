@@ -164,7 +164,7 @@ if(clockEl) {
 /* --- function hooks --------------------------------------------------- */
 
 /* live pane: flash-in + decrypt the body text */
-var fxLastText = null; /* plaintext of the message being processed — set
+var fxLastText = null; /* fallback plaintext for messages without a text body */ /* plaintext of the message being processed — set
                           by the processMessage hook below; processMessage
                           decrypts IN PLACE, so it is read after the call */
 var fxDisplayMessage = displayMessage;
@@ -172,7 +172,8 @@ displayMessage = function (msg) {
     fxDisplayMessage(msg);
     try {
         msg.classList.add("fxNew");
-        fxScramble(fxBodyNode(msg), fxLastText);
+        let body = fxBodyNode(msg);
+        fxScramble(body, body && typeof body.nodeValue === "string" ? body.nodeValue : fxLastText);
     }
     catch(ex) {}
 };

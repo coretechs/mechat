@@ -60,7 +60,7 @@ const DM_KDF_INFO = "mechat-dm-p384-v1";
 
 function webCrypto () {
     let cryptoObj = window.crypto || window.msCrypto;
-    if(!cryptoObj || !cryptoObj.subtle) throw new Error("WebCrypto P-384 support is required.");
+    if(!cryptoObj || !cryptoObj.subtle) throw new Error("WebCrypto requires HTTPS or localhost in a supported browser.");
     return cryptoObj;
 }
 

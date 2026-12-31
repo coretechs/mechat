@@ -452,6 +452,12 @@ async function filesTxResume (id) {
     }
     clearTimeout(t.timer);
     t.timer = null;
+    if(t.resumePromise) {
+        t.needsResume = true;
+        return t.resumePromise;
+    }
+    let resumeGeneration = (t.resumeGeneration || 0) + 1;
+    t.resumeGeneration = resumeGeneration;
 
     let total = filesChunks(t.size),
         resume = 0;
@@ -471,13 +477,22 @@ async function filesTxResume (id) {
         filesTxDone(id);
         return;
     }
+    let pending = fileEncryptMeta(t.name, id, APP.name, t.peer, t.secret, t.size, resume);
+    t.resumePromise = pending;
+    let blob;
     try {
-        t.blob = await fileEncryptMeta(t.name, id, APP.name, t.peer, t.secret, t.size, resume);
+        blob = await pending;
+        if(FILES.tx[id] !== t || t.done || t.resumeGeneration !== resumeGeneration) return;
+        t.blob = blob;
     }
     catch(ex) {
         filesTxAbort(id, "*** file encryption failed — transfer aborted ***");
         return;
     }
+    finally {
+        if(t.resumePromise === pending) t.resumePromise = null;
+    }
+    if(FILES.tx[id] !== t || t.done || t.resumeGeneration !== resumeGeneration) return;
     if(!filesEmit("file:begin", {
         to: t.peer, id: id, size: t.size, blob: t.blob, start: resume
     })) {
